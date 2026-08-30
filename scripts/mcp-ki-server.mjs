@@ -12,11 +12,27 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as readline from 'readline';
+import * as ragRetriever from '../lib/rag/retriever.mjs';
+import * as vectorIndex from '../lib/rag/vector-index.mjs';
+import { normalizeText, contentTerms, termRegex } from '../lib/rag/normalize.mjs';
 
 // Store canónico unificado (superset de OpenBrain + Antigravity). Fuente de verdad.
 // Se puede sobreescribir con la variable de entorno OPENBRAIN_KI_DIR.
 const AG_KNOWLEDGE = process.env.OPENBRAIN_KI_DIR
   || path.join(os.homedir(), '.openbrain', 'knowledge');
+
+// Perfil de IA (migrado de CLI-QUE): instrucciones, estilo y patrones aprendidos.
+// Lee de ~/.openbrain primero (canónico), con fallback a ~/.clique (origen antiguo).
+const PROFILE_PATHS = [
+  path.join(os.homedir(), '.openbrain', 'ai_profile.json'),
+  path.join(os.homedir(), '.clique', 'ai_profile.json'),
+];
+function loadProfile() {
+  for (const p of PROFILE_PATHS) {
+    try { if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf-8')); } catch { /* siguiente */ }
+  }
+  return {};
+}
 
 /* ─── Utilidades ─────────────────────────────────────────────── */
 
@@ -137,21 +153,28 @@ const _contentCache = new Map(); // id -> { mtimeMs, text }
 
 function readAllArtifactText(id) {
   const artifactsDir = path.join(AG_KNOWLEDGE, id, 'artifacts');
-  let mtimeMs = 0;
-  try { mtimeMs = fs.statSync(artifactsDir).mtimeMs; } catch { return ''; }
+  let entries;
+  try { entries = fs.readdirSync(artifactsDir, { withFileTypes: true }).filter(e => e.isFile()); }
+  catch { return ''; }
+
+  // Firma = nº de ficheros + mtime máximo (editar un fichero existente no cambia el
+  // mtime del dir). Antes se acumulaban en una sola variable, pero cualquier mtime
+  // (~1,78e12) supera al recuento, así que el nº de ficheros era código muerto: al
+  // BORRAR un artefacto la firma no cambiaba y este proceso —que vive semanas— seguía
+  // sirviendo texto que el usuario ya había eliminado.
+  let maxMtime = 0;
+  for (const af of entries) {
+    try { const m = fs.statSync(path.join(artifactsDir, af.name)).mtimeMs; if (m > maxMtime) maxMtime = m; } catch { /* ignora */ }
+  }
+  const sig = `${entries.length}:${maxMtime}`;
 
   const cached = _contentCache.get(id);
-  if (cached && cached.mtimeMs === mtimeMs) return cached.text;
+  if (cached && cached.sig === sig) return cached.text;
 
   let text = '';
-  try {
-    for (const af of fs.readdirSync(artifactsDir, { withFileTypes: true })) {
-      if (!af.isFile()) continue;
-      text += (safeReadText(path.join(artifactsDir, af.name)) || '') + '\n';
-    }
-  } catch { /* no dir */ }
+  for (const af of entries) text += (safeReadText(path.join(artifactsDir, af.name)) || '') + '\n';
 
-  _contentCache.set(id, { mtimeMs, text });
+  _contentCache.set(id, { sig, text });
   return text;
 }
 
@@ -164,42 +187,59 @@ function slugFromTitle(titulo) {
     .substring(0, 50);
 }
 
+// Whitelist que acepta exactamente lo que produce slugFromTitle. Rechaza "."/".."
+// separadores y rutas absolutas: sin esto, delete_ki(".") borra el almacén entero.
+const KI_ID_RE = /^[a-z0-9áéíóúñü][a-z0-9áéíóúñü-]*$/;
+
+// Devuelve la ruta del KI solo si el id es válido y queda DENTRO del almacén.
+function resolveKiDir(id) {
+  if (!id || typeof id !== 'string' || !KI_ID_RE.test(id)) return null;
+  const root = path.resolve(AG_KNOWLEDGE);
+  const resolved = path.resolve(path.join(root, id));
+  if (resolved === root || !resolved.startsWith(root + path.sep)) return null;
+  return resolved;
+}
+
 function createOrUpdateKI({ titulo, resumen, contenido, force = false }) {
   const id = slugFromTitle(titulo);
+  if (!resolveKiDir(id)) {
+    throw new Error(`El título "${titulo}" no produce un id válido (usa al menos un carácter a-z o 0-9)`);
+  }
   const kiDir = path.join(AG_KNOWLEDGE, id);
   const artifactsDir = path.join(kiDir, 'artifacts');
 
   const exists = fs.existsSync(kiDir);
   if (exists && !force) {
-    // Update: preserve existing context.md, only update metadata
-    const metaPath = path.join(kiDir, 'metadata.json');
-    const existing = safeReadJson(metaPath) || {};
-    fs.writeFileSync(metaPath, JSON.stringify({
-      ...existing,
-      title: titulo,
-      summary: resumen,
-      updatedAt: new Date().toISOString(),
-    }, null, 2));
-    if (contenido) {
-      fs.mkdirSync(artifactsDir, { recursive: true });
-      fs.writeFileSync(path.join(artifactsDir, 'context.md'), contenido, 'utf-8');
-    }
-    return { id, created: false, updated: true };
+    // Colisión de título: NO se toca nada. Sobrescribir aquí destruía KIs
+    // enteros de forma silenciosa (el contrato dice "falla salvo force=true").
+    // Para modificar un KI existente: update_ki, o create_ki con force=true.
+    return { id, created: false, updated: false, collided: true };
   }
 
   fs.mkdirSync(artifactsDir, { recursive: true });
   const now = new Date().toISOString();
+  // Al sobrescribir con force se conservan createdAt y referencias: resetearlos
+  // hacía perder la antigüedad y los enlaces del KI en cada re-absorción.
+  const previo = exists ? (safeReadJson(path.join(kiDir, 'metadata.json')) || {}) : {};
   fs.writeFileSync(path.join(kiDir, 'metadata.json'), JSON.stringify({
+    ...previo,
     title: titulo,
     summary: resumen,
-    createdAt: now,
+    createdAt: previo.createdAt || now,
     updatedAt: now,
-    references: [],
+    references: previo.references || [],
   }, null, 2));
   if (contenido) {
-    fs.writeFileSync(path.join(artifactsDir, 'context.md'), contenido, 'utf-8');
+    // Escribe sobre el cuerpo existente (context.md o content.md heredado) para
+    // no dejar dos cuerpos divergentes en el mismo KI.
+    let existentes = [];
+    try { existentes = fs.readdirSync(artifactsDir); } catch { /* dir nuevo */ }
+    const destino = existentes.includes('context.md') ? 'context.md'
+                  : existentes.includes('content.md') ? 'content.md'
+                  : 'context.md';
+    fs.writeFileSync(path.join(artifactsDir, destino), contenido, 'utf-8');
   }
-  return { id, created: true, updated: false };
+  return { id, created: !exists, updated: exists };
 }
 
 /* ─── Definición de herramientas MCP ─────────────────────────── */
@@ -230,6 +270,11 @@ const TOOLS = [
           description: 'Si true, incluye resumen, artefactos y fecha por KI (más tokens). Por defecto false (solo id — título).',
           default: false,
         },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: "Si 'json', devuelve JSON estructurado (para clientes programáticos como CLI-QUE). Por defecto markdown.",
+        },
       },
       required: [],
     },
@@ -253,6 +298,11 @@ const TOOLS = [
           type: 'string',
           description: 'Opcional: nombre de un artefacto concreto (ej: "context.md"). Si se omite y el KI tiene >1 artefacto, devuelve un índice de artefactos + solo context.md/content.md; pasa este parámetro para leer los demás.',
         },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: "Si 'json', devuelve JSON estructurado. Por defecto markdown.",
+        },
       },
       required: ['id'],
     },
@@ -271,6 +321,28 @@ const TOOLS = [
           type: 'number',
           description: 'Máximo de resultados (por defecto 10).',
           default: 10,
+        },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: "Si 'json', devuelve JSON estructurado. Por defecto markdown.",
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'search_brain',
+    description: 'RAG SEMÁNTICO sobre el Brain: recupera los fragmentos más relevantes por SIGNIFICADO (embeddings locales) fusionados con la búsqueda léxica. Es la MEJOR vía para responder preguntas — encuentra conocimiento aunque no coincidan las palabras exactas. Devuelve fragmentos con su [[ki-id]]; usa get_ki(id) para leer el KI completo y cita las fuentes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Pregunta o tema en lenguaje natural.' },
+        limit: { type: 'number', description: 'Máximo de fragmentos (por defecto 6).', default: 6 },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: "Si 'json', devuelve JSON estructurado. Por defecto markdown.",
         },
       },
       required: ['query'],
@@ -299,19 +371,28 @@ const TOOLS = [
           description: 'Si true, sobrescribe el KI si ya existe',
           default: false,
         },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: "Si 'json', devuelve JSON estructurado. Por defecto markdown.",
+        },
       },
       required: ['titulo', 'resumen', 'contenido'],
     },
   },
   {
     name: 'update_ki',
-    description: 'Actualiza el contenido de un KI existente. Actualiza metadata y/o context.md.',
+    description: 'Actualiza el contenido de un KI existente. Actualiza metadata (título/resumen) y/o context.md.',
     inputSchema: {
       type: 'object',
       properties: {
         id: {
           type: 'string',
           description: 'ID del KI a actualizar',
+        },
+        titulo: {
+          type: 'string',
+          description: 'Nuevo título (opcional; el id no cambia)',
         },
         resumen: {
           type: 'string',
@@ -321,8 +402,69 @@ const TOOLS = [
           type: 'string',
           description: 'Nuevo contenido para context.md (opcional)',
         },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: "Si 'json', devuelve JSON estructurado. Por defecto markdown.",
+        },
       },
       required: ['id'],
+    },
+  },
+  {
+    name: 'delete_ki',
+    description: 'Elimina un Knowledge Item del Brain por su id (borra su carpeta y lo quita del índice vectorial). Irreversible.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'string',
+          description: 'ID del KI a eliminar',
+        },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'json'],
+          description: "Si 'json', devuelve JSON estructurado. Por defecto markdown.",
+        },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'get_ai_profile',
+    description: 'Obtiene el perfil de IA del usuario (migrado de CLI-QUE): instrucciones personalizadas, estilo de código, auto-learn y nº de patrones aprendidos.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_patterns',
+    description: 'Obtiene los patrones de código y preferencias aprendidos del usuario (últimos 50).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  // ── Aliases de compatibilidad con el MCP antiguo de CLI-QUE (mismos nombres) ──
+  {
+    name: 'brain_search',
+    description: 'Busca conocimiento en el Brain (alias de search_brain: RAG semántico híbrido).',
+    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  },
+  {
+    name: 'brain_read',
+    description: 'Lee un Knowledge Item por su ID (alias de get_ki).',
+    inputSchema: { type: 'object', properties: { ki_id: { type: 'string' } }, required: ['ki_id'] },
+  },
+  {
+    name: 'brain_list',
+    description: 'Lista los Knowledge Items del Brain (alias de list_kis).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'brain_create',
+    description: 'Crea un nuevo KI en el Brain (alias de create_ki).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' }, summary: { type: 'string' }, content: { type: 'string' },
+      },
+      required: ['title', 'summary', 'content'],
     },
   },
 ];
@@ -334,7 +476,38 @@ function shortDate(iso) {
   return String(iso).substring(0, 10);
 }
 
-function handleTool(name, args) {
+// Reciprocal Rank Fusion para combinar léxico + vectorial.
+function rrf(lists, k0 = 60) {
+  const m = new Map();
+  for (const list of lists) {
+    list.forEach((it, rank) => {
+      const sig = it.kiId + '|' + String(it.text || '').slice(0, 80);
+      const cur = m.get(sig) || { kiId: it.kiId, title: it.title, text: it.text, rrf: 0 };
+      cur.rrf += 1 / (k0 + rank + 1);
+      if (!cur.title && it.title) cur.title = it.title;
+      m.set(sig, cur);
+    });
+  }
+  return [...m.values()].sort((a, b) => b.rrf - a.rrf);
+}
+
+// Respuesta JSON estructurada (para clientes programáticos como CLI-QUE).
+function jsonResult(obj, isError = false) {
+  const res = { content: [{ type: 'text', text: JSON.stringify(obj) }] };
+  if (isError) res.isError = true;
+  return res;
+}
+
+// Reindexado vectorial tras escrituras: mejor esfuerzo, nunca bloquea la respuesta.
+function reindexKI(id, { remove = false } = {}) {
+  try {
+    const op = remove ? vectorIndex.removeKI(id) : vectorIndex.upsertKI(id);
+    Promise.resolve(op).catch(() => { /* índice se reconcilia offline */ });
+  } catch { /* índice se reconcilia offline */ }
+}
+
+async function handleTool(name, args) {
+  const asJson = args?.format === 'json';
   switch (name) {
     case 'list_kis': {
       const { query = '', limit = 60, offset = 0, verbose = false } = args;
@@ -355,6 +528,10 @@ function handleTool(name, args) {
       const lim = Math.max(1, Number(limit) || 60);
       const off = Math.max(0, Number(offset) || 0);
       const page = filtered.slice(off, off + lim);
+
+      if (asJson) {
+        return jsonResult({ total, matched, offset: off, kis: page });
+      }
 
       const body = page.length === 0
         ? '(sin resultados en este rango)'
@@ -383,11 +560,13 @@ function handleTool(name, args) {
       const { id, full = true, artifact = null } = args;
       const ki = getKI(id, { full, artifact });
       if (!ki) {
+        if (asJson) return jsonResult({ error: `KI no encontrado: "${id}"` }, true);
         return {
           content: [{ type: 'text', text: `KI no encontrado: "${id}"\n\nUsa list_kis o search_kis para ver los IDs disponibles.` }],
           isError: true,
         };
       }
+      if (asJson) return jsonResult(ki);
       if (artifact && ki.artefactos.length === 0) {
         return {
           content: [{ type: 'text', text: `El KI "${id}" no tiene un artefacto llamado "${artifact}". Artefactos disponibles: ${ki.artefactosOmitidos.join(', ') || '(ninguno)'}` }],
@@ -419,49 +598,67 @@ function handleTool(name, args) {
     case 'search_kis': {
       const { query, limit = 10 } = args;
       if (!query || !String(query).trim()) {
+        if (asJson) return jsonResult({ error: 'Falta el parámetro query' }, true);
         return { content: [{ type: 'text', text: 'Falta el parámetro query' }], isError: true };
       }
-      const terms = String(query).toLowerCase().split(/\s+/).filter(Boolean);
+      // Términos de contenido (sin palabras vacías) y con acentos plegados: antes se
+      // exigía que TODOS aparecieran (una palabra ausente descartaba el KI entero) y se
+      // buscaba por subcadena sin plegar tildes, así que "de" casaba dentro de "desde"
+      // y "diseño" no casaba con "diseno". Ahora puntúa por cobertura.
+      const terms = contentTerms(query);
+      if (!terms.length) {
+        // Consulta solo de palabras vacías: es un resultado vacío, no un error.
+        if (asJson) return jsonResult({ query, matched: 0, results: [] });
+        return { content: [{ type: 'text', text: `Sin términos buscables en "${query}"` }] };
+      }
+      // Misma regla de match que el retriever (raíz + plural opcional, comienzo de palabra).
+      const res = terms.map(termRegex);
       const lim = Math.max(1, Number(limit) || 10);
       const allKIs = listKIs();
       const scored = [];
 
       for (const ki of allKIs) {
-        const titleL = ki.titulo.toLowerCase();
-        const summaryL = (ki.resumen || '').toLowerCase();
+        const titleL = normalizeText(ki.titulo);
+        const summaryL = normalizeText(ki.resumen || '');
 
-        // ¿Hace falta leer el contenido? Solo si algún término no está ya en título/resumen.
-        const needContent = terms.some(t => !titleL.includes(t) && !summaryL.includes(t));
-        const contentL = needContent ? readAllArtifactText(ki.id).toLowerCase() : '';
+        let score = 0, matched = 0, bestField = '';
+        let rawContent = null, contentL = null; // el contenido solo se lee si hace falta
 
-        // AND: todos los términos deben aparecer en algún campo.
-        let score = 0;
-        let allMatch = true;
-        let bestField = '';
-        for (const t of terms) {
-          if (titleL.includes(t)) { score += 3; bestField = bestField || 'título'; }
-          else if (summaryL.includes(t)) { score += 2; bestField = bestField || 'resumen'; }
-          else if (contentL.includes(t)) { score += 1; bestField = bestField || 'contenido'; }
-          else { allMatch = false; break; }
+        for (let i = 0; i < terms.length; i++) {
+          const re = res[i];
+          if (re.test(titleL)) { score += 3; matched++; bestField = bestField || 'título'; continue; }
+          if (re.test(summaryL)) { score += 2; matched++; bestField = bestField || 'resumen'; continue; }
+          if (contentL === null) { rawContent = readAllArtifactText(ki.id); contentL = normalizeText(rawContent); }
+          if (re.test(contentL)) { score += 1; matched++; bestField = bestField || 'contenido'; }
         }
-        if (!allMatch) continue;
+        if (!matched) continue;
+        // La cobertura multiplica pero no ordena sola (ver searchLexical en ki-store).
+        score = Math.round(score * (matched / terms.length) * 100) / 100;
 
-        // Snippet alrededor del primer término no presente en título/resumen.
+        // Snippet alrededor del primer término hallado en el contenido.
         let snippet = '';
-        const hay = contentL || summaryL;
-        const t0 = terms.find(t => hay.includes(t)) || terms[0];
-        const idx = hay.indexOf(t0);
-        if (idx >= 0 && contentL) {
-          const raw = readAllArtifactText(ki.id);
-          const s = Math.max(0, idx - 80), e = Math.min(raw.length, idx + 120);
-          snippet = `…${raw.substring(s, e).replace(/\s+/g, ' ').trim()}…`;
+        if (contentL && rawContent && contentL.length === rawContent.length) {
+          // Los índices de la versión normalizada solo son fiables si plegar acentos no
+          // cambió la longitud (cierto para el español: á->a, ñ->n, uno a uno).
+          for (const re of res) {
+            const m = re.exec(contentL);
+            if (!m) continue;
+            const idx = m.index + m[1].length;
+            const s = Math.max(0, idx - 80), e = Math.min(rawContent.length, idx + 120);
+            snippet = `…${rawContent.substring(s, e).replace(/\s+/g, ' ').trim()}…`;
+            break;
+          }
         }
 
-        scored.push({ id: ki.id, titulo: ki.titulo, resumen: ki.resumen, score, matchIn: bestField, snippet });
+        scored.push({ id: ki.id, titulo: ki.titulo, resumen: ki.resumen, score, matched, matchIn: bestField, snippet });
       }
 
-      scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+      scored.sort((a, b) => b.score - a.score || b.matched - a.matched || (a.id < b.id ? -1 : 1));
       const top = scored.slice(0, lim);
+
+      if (asJson) {
+        return jsonResult({ query, matched: scored.length, results: top });
+      }
 
       const text = top.length === 0
         ? `No se encontraron KIs con "${query}"`
@@ -474,13 +671,57 @@ function handleTool(name, args) {
 
       const more = scored.length > top.length ? ` (mostrando top ${top.length}; sube limit para ver más)` : '';
       return {
-        content: [{ type: 'text', text: `# Búsqueda: "${query}" — ${scored.length} resultado(s)${more}\n\n${text}` }],
+        // "coinciden al menos un término": el AND estricto ya no se aplica, así que decir
+        // "N resultados" a secas hacía creer que los N casaban la consulta entera.
+        content: [{ type: 'text', text: `# Búsqueda: "${query}" — ${scored.length} KI(s) coinciden con al menos un término${more}\n\n${text}` }],
+      };
+    }
+
+    case 'search_brain': {
+      const { query, limit = 6 } = args;
+      if (!query || !String(query).trim()) {
+        if (asJson) return jsonResult({ error: 'Falta el parámetro query' }, true);
+        return { content: [{ type: 'text', text: 'Falta el parámetro query' }], isError: true };
+      }
+      const lex = ragRetriever.retrieve(query, { topChunks: 8, maxPerKI: 3 });
+      const vecReady = vectorIndex.status().ready;
+      let fused;
+      if (vecReady) {
+        let vec = [];
+        try { vec = await vectorIndex.search({ query, k: 8 }); } catch { /* fallback léxico */ }
+        const titleMap = new Map(listKIs().map(k => [k.id, k.titulo]));
+        const vecT = vec.map(v => ({ ...v, title: titleMap.get(v.kiId) || v.kiId }));
+        fused = rrf([lex, vecT]);
+      } else {
+        fused = lex.map((c, i) => ({ ...c, rrf: 1 / (60 + i + 1) }));
+      }
+      const per = {}, top = [];
+      const lim = Math.max(1, Number(limit) || 6);
+      for (const c of fused) {
+        per[c.kiId] = per[c.kiId] || 0;
+        if (per[c.kiId] >= 2) continue;
+        per[c.kiId]++; top.push(c);
+        if (top.length >= lim) break;
+      }
+      const engine = vecReady ? 'híbrido (semántico + léxico)' : 'léxico';
+      if (asJson) {
+        return jsonResult({
+          query, engine,
+          fragments: top.map(c => ({ kiId: c.kiId, title: c.title || '', text: String(c.text || ''), score: c.rrf })),
+        });
+      }
+      const body = top.length === 0
+        ? `No se encontró nada en el Brain para "${query}".`
+        : top.map(c => `**[[${c.kiId}]]** ${c.title || ''}\n> ${String(c.text).replace(/\s+/g, ' ').trim().slice(0, 320)}…`).join('\n\n');
+      return {
+        content: [{ type: 'text', text: `# Brain — "${query}" · motor ${engine}\n\nUsa get_ki(id) para leer un KI completo. Cita las fuentes con [[id]].\n\n${body}` }],
       };
     }
 
     case 'create_ki': {
       const { titulo, resumen, contenido, force = false } = args;
       if (!titulo || !resumen || !contenido) {
+        if (asJson) return jsonResult({ error: 'Faltan parámetros obligatorios: titulo, resumen, contenido' }, true);
         return {
           content: [{ type: 'text', text: 'Faltan parámetros obligatorios: titulo, resumen, contenido' }],
           isError: true,
@@ -488,7 +729,15 @@ function handleTool(name, args) {
       }
       try {
         const result = createOrUpdateKI({ titulo, resumen, contenido, force });
-        const action = result.created ? 'creado' : 'ya existía (usa force=true para sobrescribir)';
+        if (result.collided) {
+          const msg = `Ya existe un KI con ese título (id "${result.id}"). No se ha modificado nada: usa update_ki para editarlo o create_ki con force=true para sobrescribirlo.`;
+          if (asJson) return jsonResult({ ok: false, error: 'exists', id: result.id }, true);
+          return { content: [{ type: 'text', text: msg }], isError: true };
+        }
+        _contentCache.delete(result.id);
+        reindexKI(result.id);
+        if (asJson) return jsonResult({ ok: true, id: result.id, created: result.created, updated: result.updated });
+        const action = result.created ? 'creado' : 'actualizado (force=true)';
         return {
           content: [{
             type: 'text',
@@ -496,17 +745,21 @@ function handleTool(name, args) {
           }],
         };
       } catch (err) {
+        if (asJson) return jsonResult({ error: err.message }, true);
         return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
       }
     }
 
     case 'update_ki': {
-      const { id, resumen, contenido } = args;
-      if (!id) {
-        return { content: [{ type: 'text', text: 'Falta el parámetro id' }], isError: true };
+      const { id, titulo, resumen, contenido } = args;
+      const kiDir = resolveKiDir(id);
+      if (!kiDir) {
+        const msg = id ? `id inválido: "${id}"` : 'Falta el parámetro id';
+        if (asJson) return jsonResult({ error: msg }, true);
+        return { content: [{ type: 'text', text: msg }], isError: true };
       }
-      const kiDir = path.join(AG_KNOWLEDGE, id);
       if (!fs.existsSync(kiDir)) {
+        if (asJson) return jsonResult({ error: `KI no encontrado: "${id}"` }, true);
         return { content: [{ type: 'text', text: `KI no encontrado: "${id}"` }], isError: true };
       }
       try {
@@ -516,25 +769,94 @@ function handleTool(name, args) {
           ...meta,
           updatedAt: new Date().toISOString(),
         };
+        if (titulo) updated.title = titulo;
         if (resumen) updated.summary = resumen;
         fs.writeFileSync(metaPath, JSON.stringify(updated, null, 2));
 
-        if (contenido) {
+        // undefined = "no tocar el contenido"; "" = vaciarlo explícitamente
+        // (el editor del Brain en CLI-QUE envía "" al borrar el texto).
+        if (contenido !== undefined && contenido !== null) {
           const artDir = path.join(kiDir, 'artifacts');
           fs.mkdirSync(artDir, { recursive: true });
-          fs.writeFileSync(path.join(artDir, 'context.md'), contenido, 'utf-8');
+          // Escribe SOBRE el cuerpo que ya tiene el KI. Escribir siempre en
+          // context.md dejaba un segundo cuerpo divergente en los KIs antiguos,
+          // cuyo artefacto principal es content.md, y la edición parecía perderse.
+          let existing = [];
+          try { existing = fs.readdirSync(artDir); } catch { /* dir recién creado */ }
+          const target = existing.includes('context.md') ? 'context.md'
+                       : existing.includes('content.md') ? 'content.md'
+                       : 'context.md';
+          fs.writeFileSync(path.join(artDir, target), contenido, 'utf-8');
         }
 
+        _contentCache.delete(id);
+        if (contenido !== undefined && contenido !== null) reindexKI(id);
+
+        if (asJson) return jsonResult({ ok: true, id });
         return {
           content: [{
             type: 'text',
-            text: `KI "${id}" actualizado correctamente.\n${resumen ? '- Resumen actualizado\n' : ''}${contenido ? '- context.md actualizado\n' : ''}`,
+            text: `KI "${id}" actualizado correctamente.\n${titulo ? '- Título actualizado\n' : ''}${resumen ? '- Resumen actualizado\n' : ''}${contenido ? '- context.md actualizado\n' : ''}`,
           }],
         };
       } catch (err) {
+        if (asJson) return jsonResult({ error: err.message }, true);
         return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
       }
     }
+
+    case 'delete_ki': {
+      const { id } = args;
+      const kiDir = resolveKiDir(id);
+      if (!kiDir) {
+        const msg = id ? `id inválido: "${id}"` : 'Falta el parámetro id';
+        if (asJson) return jsonResult({ error: msg }, true);
+        return { content: [{ type: 'text', text: msg }], isError: true };
+      }
+      if (!fs.existsSync(kiDir)) {
+        if (asJson) return jsonResult({ error: `KI no encontrado: "${id}"` }, true);
+        return { content: [{ type: 'text', text: `KI no encontrado: "${id}"` }], isError: true };
+      }
+      try {
+        fs.rmSync(kiDir, { recursive: true, force: true });
+        _contentCache.delete(id);
+        reindexKI(id, { remove: true });
+        if (asJson) return jsonResult({ ok: true, deleted: id });
+        return { content: [{ type: 'text', text: `KI "${id}" eliminado.` }] };
+      } catch (err) {
+        if (asJson) return jsonResult({ error: err.message }, true);
+        return { content: [{ type: 'text', text: `Error: ${err.message}` }], isError: true };
+      }
+    }
+
+    case 'get_ai_profile': {
+      const p = loadProfile();
+      const patterns = p.learnedPatterns || p.patterns || [];
+      const text =
+        `# Perfil de IA\n\n` +
+        `**Instrucciones personalizadas:** ${p.customInstructions || p.instructions || '(ninguna)'}\n\n` +
+        `**Estilo de código:**\n\`\`\`json\n${JSON.stringify(p.codingStyle || p.code_style || {}, null, 2)}\n\`\`\`\n\n` +
+        `**Auto-learn:** ${p.autoLearn ?? true}\n` +
+        `**Patrones aprendidos:** ${Array.isArray(patterns) ? patterns.length : 0}`;
+      return { content: [{ type: 'text', text }] };
+    }
+
+    case 'get_patterns': {
+      const p = loadProfile();
+      const patterns = p.learnedPatterns || p.patterns || [];
+      const list = Array.isArray(patterns) ? patterns.slice(-50) : [];
+      const text = list.length === 0
+        ? 'No hay patrones aprendidos.'
+        : `# Patrones aprendidos (${list.length} de ${patterns.length})\n\n` +
+          list.map((pt, i) => `${i + 1}. ${typeof pt === 'string' ? pt : JSON.stringify(pt)}`).join('\n');
+      return { content: [{ type: 'text', text }] };
+    }
+
+    // Aliases de compatibilidad con el MCP antiguo (mapean args y delegan)
+    case 'brain_search': return handleTool('search_brain', { query: args.query, limit: args.limit });
+    case 'brain_read':   return handleTool('get_ki', { id: args.ki_id, full: true });
+    case 'brain_list':   return handleTool('list_kis', { limit: 500 });
+    case 'brain_create': return handleTool('create_ki', { titulo: args.title, resumen: args.summary, contenido: args.content, force: args.force });
 
     default:
       return { content: [{ type: 'text', text: `Herramienta desconocida: ${name}` }], isError: true };
@@ -547,7 +869,7 @@ function send(obj) {
   process.stdout.write(JSON.stringify(obj) + '\n');
 }
 
-function handleRequest(req) {
+async function handleRequest(req) {
   const { id, method, params } = req;
 
   if (method === 'initialize') {
@@ -575,7 +897,7 @@ function handleRequest(req) {
   if (method === 'tools/call') {
     const { name, arguments: args } = params;
     try {
-      const result = handleTool(name, args || {});
+      const result = await handleTool(name, args || {});
       send({ jsonrpc: '2.0', id, result });
     } catch (err) {
       send({
@@ -600,20 +922,53 @@ function handleRequest(req) {
 
 const rl = readline.createInterface({ input: process.stdin, terminal: false });
 
+// Peticiones en vuelo: handleRequest es async (search_brain espera al embedder),
+// así que al cerrarse stdin hay que drenarlas antes de salir o el cliente se queda
+// sin respuesta.
+let enVuelo = 0;
+let stdinCerrado = false;
+function quizasSalir() {
+  if (stdinCerrado && enVuelo === 0) process.exit(0);
+}
+
 rl.on('line', (line) => {
   const trimmed = line.trim();
   if (!trimmed) return;
+  let req;
   try {
-    const req = JSON.parse(trimmed);
-    handleRequest(req);
+    req = JSON.parse(trimmed);
   } catch (err) {
     send({
       jsonrpc: '2.0', id: null,
       error: { code: -32700, message: `Parse error: ${err.message}` },
     });
+    return;
   }
+  // handleRequest es async: sin este .catch() cualquier excepción de dentro se
+  // convertía en un unhandled rejection que MATABA el servidor (bastaba un
+  // tools/call sin params), tumbando la conexión de Claude con el Brain.
+  enVuelo++;
+  Promise.resolve()
+    .then(() => handleRequest(req))
+    .catch((err) => {
+      send({
+        jsonrpc: '2.0',
+        id: (req && req.id !== undefined) ? req.id : null,
+        error: { code: -32603, message: `Internal error: ${err && err.message ? err.message : String(err)}` },
+      });
+    })
+    .finally(() => { enVuelo--; quizasSalir(); });
 });
 
-rl.on('close', () => process.exit(0));
+rl.on('close', () => { stdinCerrado = true; quizasSalir(); });
 
+// Deja que el bucle arranque (stdio vivo antes de nada) y calienta en background:
+// Prewarm en background (P0.3): ki-store (lista+norm+índice inv, ~230 ms) y luego
+// chunks+titles del retriever. La 1.ª query ya no paga el frío. Falla silencioso.
+setTimeout(() => {
+  import('../lib/ki-store.mjs')
+    .then(ks => ks.prewarm())
+    .then(() => ragRetriever.prewarmChunks())
+    .catch(() => {});
+}, 100);
 process.stderr.write(`[Antigravity KI MCP] Servidor iniciado. Almacén: ${AG_KNOWLEDGE}\n`);
