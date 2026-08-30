@@ -15,6 +15,7 @@ import * as readline from 'readline';
 import * as ragRetriever from '../lib/rag/retriever.mjs';
 import * as vectorIndex from '../lib/rag/vector-index.mjs';
 import { normalizeText, contentTerms, termRegex } from '../lib/rag/normalize.mjs';
+import * as kiStore from '../lib/ki-store.mjs';
 
 // Store canónico unificado (superset de OpenBrain + Antigravity). Fuente de verdad.
 // Se puede sobreescribir con la variable de entorno OPENBRAIN_KI_DIR.
@@ -56,9 +57,20 @@ function formatBytes(bytes) {
 
 /* ─── Lógica KI (misma que ki-cli.mjs y main.js) ────────────── */
 
+// (P1.9) Caché de listKIs: ver comentario en la función.
+let _listCache = null, _listSig = '';
+
 function listKIs() {
+  // PERF (P1.9): llamada ~1×/query con 660 readdir+JSON.parse (~40 ms). Caché con
+  // firma barata (readdirSync names + mtime del dir): revalidar cuesta <0,5 ms.
+  // Invalidación explícita en TODA mutación (create/update/delete en el handler)
+  // + firma de dir para edits externos.
+  let dirSig = '';
+  try { dirSig = fs.readdirSync(AG_KNOWLEDGE).join(',') + ':' + fs.statSync(AG_KNOWLEDGE).mtimeMs; } catch { /* no dir */ }
+  if (_listCache && _listSig === dirSig) return _listCache;
+
   const items = [];
-  if (!fs.existsSync(AG_KNOWLEDGE)) return items;
+  if (!fs.existsSync(AG_KNOWLEDGE)) { _listCache = []; _listSig = dirSig; return items; }
 
   const entries = fs.readdirSync(AG_KNOWLEDGE, { withFileTypes: true });
   for (const entry of entries) {
@@ -86,6 +98,8 @@ function listKIs() {
     });
   }
   items.sort((a, b) => a.id < b.id ? -1 : 1);
+  _listCache = items;
+  _listSig = dirSig;
   return items;
 }
 
@@ -151,6 +165,11 @@ function getKI(id, { full = true, artifact = null } = {}) {
 // Caché de texto concatenado de artefactos para búsqueda (invalidada por mtime del dir).
 const _contentCache = new Map(); // id -> { mtimeMs, text }
 
+// PERF (P1.8): el texto crudo ya se cachea en _contentCache, pero contentL
+// (normalizeText del texto, ~40 ms por los 7,7 MB del almacén) se recalculaba
+// en CADA search_kis. Caché paralela invalidada por la misma firma.
+const _normCache = new Map(); // id -> { sig, norm, raw }
+
 function readAllArtifactText(id) {
   const artifactsDir = path.join(AG_KNOWLEDGE, id, 'artifacts');
   let entries;
@@ -175,7 +194,22 @@ function readAllArtifactText(id) {
   for (const af of entries) text += (safeReadText(path.join(artifactsDir, af.name)) || '') + '\n';
 
   _contentCache.set(id, { sig, text });
+  _normCache.delete(id); // (P1.8) texto cambió → normalize cacheado queda obsoleto
   return text;
+}
+
+/** Normalizado de artifacts con caché (P1.8): misma firma que _contentCache.
+ *  Devuelve { raw, norm } — search_kis necesita ambos (snippet sobre raw,
+ *  matching sobre norm). Antes el normalizeText (~40 ms por 7,7 MB) se repetía
+ *  en cada query aunque el texto no hubiera cambiado. */
+function readAllArtifactNorm(id) {
+  const text = readAllArtifactText(id);
+  const sig = _contentCache.get(id)?.sig;
+  const cached = _normCache.get(id);
+  if (cached && cached.sig === sig) return cached;
+  const entry = { sig, raw: text, norm: normalizeText(text) };
+  _normCache.set(id, entry);
+  return entry;
 }
 
 function slugFromTitle(titulo) {
@@ -628,7 +662,7 @@ async function handleTool(name, args) {
           const re = res[i];
           if (re.test(titleL)) { score += 3; matched++; bestField = bestField || 'título'; continue; }
           if (re.test(summaryL)) { score += 2; matched++; bestField = bestField || 'resumen'; continue; }
-          if (contentL === null) { rawContent = readAllArtifactText(ki.id); contentL = normalizeText(rawContent); }
+          if (contentL === null) { const e = readAllArtifactNorm(ki.id); rawContent = e.raw; contentL = e.norm; }
           if (re.test(contentL)) { score += 1; matched++; bestField = bestField || 'contenido'; }
         }
         if (!matched) continue;
@@ -735,6 +769,8 @@ async function handleTool(name, args) {
           return { content: [{ type: 'text', text: msg }], isError: true };
         }
         _contentCache.delete(result.id);
+        _normCache.delete(result.id);
+        kiStore.invalidateExternalWrite(); // (P1.9) la lista/inv-index ven de ki-store
         reindexKI(result.id);
         if (asJson) return jsonResult({ ok: true, id: result.id, created: result.created, updated: result.updated });
         const action = result.created ? 'creado' : 'actualizado (force=true)';
@@ -790,6 +826,8 @@ async function handleTool(name, args) {
         }
 
         _contentCache.delete(id);
+        _normCache.delete(id);
+        kiStore.invalidateExternalWrite(); // (P1.9)
         if (contenido !== undefined && contenido !== null) reindexKI(id);
 
         if (asJson) return jsonResult({ ok: true, id });
@@ -820,6 +858,8 @@ async function handleTool(name, args) {
       try {
         fs.rmSync(kiDir, { recursive: true, force: true });
         _contentCache.delete(id);
+        _normCache.delete(id);
+        kiStore.invalidateExternalWrite(); // (P1.9)
         reindexKI(id, { remove: true });
         if (asJson) return jsonResult({ ok: true, deleted: id });
         return { content: [{ type: 'text', text: `KI "${id}" eliminado.` }] };
