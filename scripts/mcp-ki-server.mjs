@@ -1009,6 +1009,16 @@ setTimeout(() => {
   import('../lib/ki-store.mjs')
     .then(ks => ks.prewarm())
     .then(() => ragRetriever.prewarmChunks())
+    .then(() => {
+      // PERF (P1.10): también search_kis (lista + artifacts crudos + norm).
+      // Iterar listKIs() dispara la firma; readAllArtifactNorm llena _contentCache
+      // y _normCache para los 659 KIs (~70 ms en background).
+      const all = listKIs();
+      return all.reduce((p, ki, i) => p.then(() => {
+        readAllArtifactNorm(ki.id);
+        return (i + 1) % 25 === 0 ? new Promise(r => setImmediate(r)) : null;
+      }), Promise.resolve());
+    })
     .catch(() => {});
 }, 100);
 process.stderr.write(`[Antigravity KI MCP] Servidor iniciado. Almacén: ${AG_KNOWLEDGE}\n`);
