@@ -48,7 +48,7 @@ marca; los controles usan `--brand` sólido (o `--brand-strong` en hover).
 | Fichero | tells (a/m/b) | Focos (línea) | Estado |
 |---|---|---|---|
 | `tabs/TabConfig.tsx` | 3/4/4 | toggle L26 · Guardar L200 · Reindexar L294 · barra progreso L303 | ✅ **HECHO** (`93a04c7`), QA en app real |
-| `tabs/TabServidores.tsx` | 8/9/4 | tarjetas `from-cyan-950/from-red-950` L142-143 · glow L25,227 · glass form | ⏳ QA de escritorio pendiente |
+| `tabs/TabServidores.tsx` | 8/9/4 | micro-tipografía labels · (tarjetas status y glass form = deuda menor) | ✅ **HECHO** (`89829e9`), QA en app real (VPS Contabo/Hetzner). Queda: glass del form de alta y gradientes status (deuda menor, semánticos) |
 | `tabs/TabBrainChat.tsx` ⚠️WIP | 5/6/3 | botón acción L321 · burbuja usuario L346 · halo drop-shadow L332 (always-on) | bloqueado por WIP |
 | `tabs/TabApis.tsx` ⚠️WIP | 7/8/12 | tarjetas `from-{emerald,amber,red}-950` · glass L28 · glow badges L112-114 | bloqueado por WIP |
 
@@ -64,9 +64,9 @@ marca; los controles usan `--brand` sólido (o `--brand-strong` en hover).
 glow, tipografía legible). **Falta** (requiere datos/QA con KIs cargados): tarjetas de KI (L212
 `boxShadow`), tags `text-[8px]`, y el visor de artefactos. **Acción:** `--brand`/`--fg-muted`/`--elev-*`.
 
-### P3 · Micro-tipografía en mayúsculas + tracking (tab MCP)
-`tabs/TabMCP.tsx` (4/5/3): sin gradientes ni glass falso; el tell es `text-[8px/9px] font-black
-tracking-widest` en navegación de secciones y labels (L53,254,405,410). **Acción:** escala tipográfica.
+### P3 · Micro-tipografía en mayúsculas + tracking (tab MCP) — ✅ HECHO (`89829e9`)
+`tabs/TabMCP.tsx` (4/5/3): `font-black tracking-widest`→`font-semibold tracking-wide` y piso
+`text-[10px]` en nav de secciones, headers (CODING STYLE, LEARNED PATTERNS) y labels. QA en app real.
 
 ### P4 · Utilidades de `index.css` que no consumen tokens — ✅ HECHO (`ff4536a`)
 `.glass`, `.shimmer-text`, `.pulse-pink`, `.float`, `.project-group`: resultaron **0 uso** en todo
