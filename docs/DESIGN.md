@@ -75,13 +75,17 @@ ambientales (`shimmer`, `pulse`, `float`) quedan como clases **opt-in** y de uso
 
 ## 4. Estado de la migración (honesto)
 
-- [x] **Tokens formalizados** en `src/index.css` como fuente única, con su porqué en comentarios
-      (esta iteración). Paridad visual: los valores no cambian, se **nombran** y documentan.
-- [ ] Migrar `src/App.tsx` y `components/tabs/*` para consumir tokens en vez de hexes/medidas
-      inline (hoy hay duplicación: `#0f0a1a`, `#ff2d78`… repetidos). Deuda técnica anotada.
-- [ ] Aplicar la regla *1 animación ambiental por vista* y retirar los tells de §3 **con QA
-      visual** (dev server + captura), no a ciegas — para no dejar la UI a medio migrar, que se
-      vería *peor*, no mejor.
+- [x] **Tokens formalizados** en `src/index.css` como fuente única, con su porqué en comentarios.
+      Paridad visual: los valores no cambian, se **nombran** y documentan.
+- [x] **Shell + pantalla Brain migrados y verificados** (dev server + QA visual antes/después):
+      retirado el badge "LIVE" y las 3 animaciones ambientales *always-on*, status dots a color
+      sólido, micro-tipografía a escala legible, glow del empty-state a estático, fondo atenuado,
+      `prefers-reduced-motion`. `npm run build` verde, consola limpia.
+- [ ] Resto de tabs (`TabConfig/BrainChat/Servidores/Apis/MCP` + internos de `TabConocimiento`):
+      **con QA visual en la app de escritorio** (su contenido está *gated* a Electron y no se ve en
+      navegador — migrarlo a ciegas dejaría la UI a medias). Inventario y prioridades en el backlog.
+- [ ] Borrar `components/NeuralBackground.tsx` (código muerto + arquetipo del tell).
 
+> Inventario exhaustivo y priorizado: **[`design-migration-backlog.md`](design-migration-backlog.md)**.
 > Criterio rector: **hacer visible la intención, sin fingir un rediseño terminado.** Mejor un
 > sistema documentado y una migración por fases que un re-tema a medias.

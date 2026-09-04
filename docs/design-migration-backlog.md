@@ -1,0 +1,78 @@
+# Backlog de migración visual — de "estética IA por defecto" a sistema con decisiones
+
+> Inventario **exhaustivo** producido por una auditoría paralela (un agente por fichero) el
+> 2026-09-04, cruzado con [`DESIGN.md`](DESIGN.md). Cada ítem cita fichero + línea. Esto NO es
+> aspiracional: es la lista de trabajo real, priorizada por *visibilidad × severidad*.
+>
+> Criterio de ejecución (de `DESIGN.md`): migrar **con QA visual**, por unidades coherentes; no
+> a ciegas ni a medias. Las tabs cuyo contenido está *gated* a Electron no se pueden verificar en
+> el navegador — se migran cuando se puedan ver (app de escritorio), no antes.
+
+## ✅ Hecho y verificado (esta iteración)
+
+Unidad: **el shell + la pantalla Brain vacía** (lo que se ve primero; 100 % verificable en navegador).
+
+| Cambio | Fichero | Efecto |
+|---|---|---|
+| Tokens de diseño formalizados (fuente única, por rol) | `src/index.css` · `680e98d` | base del sistema |
+| Retirado el badge decorativo **"LIVE"** | `src/App.tsx` | −1 tell alto |
+| Retiradas las 3 animaciones ambientales *always-on* (glow del logo, pulse de status dots, pulse LIVE) → estáticas | `src/App.tsx` | presupuesto de movimiento: 3→0 |
+| Status dots a **color sólido** (el color ya comunica el estado; el pulse se multiplicaba por dot) | `src/App.tsx` | −ruido |
+| Microtipografía `text-[8px/9px/10px]` → escala legible; `--fg-muted` en labels de datos | `src/App.tsx` | legibilidad |
+| Glow animado del cerebro (empty-state) → **glow único y estático**; label en caja normal | `src/components/tabs/TabConocimiento.tsx` | −1 tell alto |
+| Fondo neón atenuado (0.10/0.08 → 0.06/0.05) | `src/App.tsx` | contención |
+| `@media (prefers-reduced-motion)` desactiva loops | `src/index.css` | accesibilidad/intención |
+| Import `motion` muerto eliminado | `src/App.tsx` | limpieza |
+
+Verificado: `npm run build` verde · consola sin errores de JS · QA visual (antes/después).
+Alineado con el especialista [[diseñador-de-producto-y-visual-2026-1784230241640]]: *"nombra por
+rol/semántica, no por apariencia"*, *"sistema antes que pantalla"*.
+
+> **Estado de commit (honesto):** `src/index.css`, `TabConocimiento.tsx` y estos docs se commitean
+> limpios. **`src/App.tsx` queda en árbol de trabajo, sin commitear**, porque el fichero ya tenía
+> tu WIP de la pestaña *CURRO* (import + tipo + entrada TABS + render) y no se puede separar sin
+> `git add -p` interactivo. Se commitea contigo, o al integrar el refactor de TabCurro.
+
+## 🔜 Pendiente — por prioridad
+
+Severidad = nº de tells `alto/medio/bajo` que halló la auditoría.
+
+### P1 · Gradiente neón como identidad de TODO control interactivo
+El tell más caro: el gradiente `#ff2d78→#a020f0` (que solo debería ser el wordmark) se usa como
+fondo de toggles, botones y burbujas en varias tabs. **Acción:** reservar el gradiente para la
+marca; los controles usan `--brand` sólido (o `--brand-strong` en hover).
+
+| Fichero | tells (a/m/b) | Focos (línea) |
+|---|---|---|
+| `tabs/TabConfig.tsx` | 3/4/4 | toggle L26 · botón Guardar L200 · botón Reindexar L294 |
+| `tabs/TabBrainChat.tsx` ⚠️WIP | 5/6/3 | botón acción L321 · burbuja usuario L346 · halo drop-shadow L332 (always-on) |
+| `tabs/TabServidores.tsx` | 8/9/4 | tarjetas `from-cyan-950/from-red-950` L142-143 · glow L25,227 · glass L(form) |
+| `tabs/TabApis.tsx` ⚠️WIP | 7/8/12 | tarjetas `from-{emerald,amber,red}-950` · glass L28 · glow badges L112-114 |
+
+### P2 · Glow de color + micro-tipografía en la pantalla Brain (internos no visibles en vacío)
+`tabs/TabConocimiento.tsx` (11/9/1): constantes `PINK`/`CYAN` hardcodeadas (L12-15) usadas como
+`GLOW_*`, `textShadow`, `boxShadow` en cabecera, tarjetas de KI (L212), tags. Micro-tipografía
+`text-[8px/9px]` masiva. **Acción:** `--brand`/`--fg-muted`/`--elev-*`; subir tipografía a `--text-xs`.
+
+### P3 · Micro-tipografía en mayúsculas + tracking (tab MCP)
+`tabs/TabMCP.tsx` (4/5/3): sin gradientes ni glass falso; el tell es `text-[8px/9px] font-black
+tracking-widest` en navegación de secciones y labels (L53,254,405,410). **Acción:** escala tipográfica.
+
+### P4 · Utilidades de `index.css` que no consumen tokens
+`.glass` (glassmorphism en tarjetas planas, L155), `.shimmer-text` (gradiente animado, L146-151),
+`.pulse-pink`/`.float` (loops infinitos, L133/139). **Acción:** que `.glass` se use SOLO en overlays
+reales; retirar `.shimmer-text` de títulos; los loops ya quedan gateados por `prefers-reduced-motion`.
+
+### P5 · Código muerto (borrar)
+`components/NeuralBackground.tsx` (4/2/4): red neuronal animada full-screen (55 nodos, RAF infinito)
+— **el arquetipo de "estética IA"** y además **huérfano** (sin imports en `src/`). **Acción:** borrar.
+
+### ⚠️ WIP de Nacho (no tocar hasta que aterrice su refactor)
+- `tabs/TabCurro.tsx` (untracked): identidad **ámbar/naranja fuera de marca** (L109,141) + badge
+  "INTEL EN LÍNEA" (L82) + 2 anims always-on. Alinear a `--brand` cuando se integre.
+- `tabs/TabBrainChat.tsx`, `tabs/TabApis.tsx`: tienen cambios sin commitear; migrar coordinado.
+
+## Método
+La auditoría se corrió como workflow (un agente por fichero → salida estructurada de tells + mapeo
+a tokens). 11/12 ficheros con resultado; `TabCurro` falló el schema y se leyó a mano. El objetivo
+no es "quitar el rosa" — es que cada efecto se **gane su sitio** en vez de estar por defecto.
