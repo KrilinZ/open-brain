@@ -6,6 +6,7 @@
  * Uso manual:            node scripts/secret-scan.mjs
  */
 import { execSync } from 'child_process';
+import { readFileSync } from 'fs';
 
 const PATTERNS = [
   { re: /sk-or-v1-[A-Za-z0-9]{16,}/, name: 'OpenRouter key' },
@@ -16,13 +17,17 @@ const PATTERNS = [
   { re: /SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/, name: 'SendGrid key' },
 ];
 
+// Por defecto escanea lo STAGED (pre-commit). Con --all, todo el árbol trackeado (para CI).
+// Se saltan los ficheros de test: sus fixtures llevan claves de EJEMPLO a propósito.
+const ALL = process.argv.includes('--all');
+const isFixture = (f) => /(^|\/)tests?\//.test(f) || /\.test\.[mc]?jsx?$/.test(f);
 let staged = '';
 try {
-  const files = execSync('git diff --cached --name-only --diff-filter=ACM', { encoding: 'utf-8' })
-    .split('\n').map(f => f.trim()).filter(Boolean);
+  const files = execSync(ALL ? 'git ls-files' : 'git diff --cached --name-only --diff-filter=ACM', { encoding: 'utf-8' })
+    .split('\n').map(f => f.trim()).filter(Boolean).filter(f => !isFixture(f));
   for (const f of files) {
     let content = '';
-    try { content = execSync(`git show :${JSON.stringify(f)}`, { encoding: 'utf-8' }); } catch { continue; }
+    try { content = ALL ? readFileSync(f, 'utf-8') : execSync(`git show :${JSON.stringify(f)}`, { encoding: 'utf-8' }); } catch { continue; }
     staged += `\n===FILE:${f}===\n${content}`;
   }
 } catch (e) {
@@ -32,6 +37,7 @@ try {
 
 const hits = [];
 for (const line of staged.split('\n')) {
+  if (line.includes('secret-scan:allow')) continue; // allowlist inline para ejemplos/plantillas
   for (const p of PATTERNS) if (p.re.test(line)) hits.push(`${p.name}: ${line.trim().slice(0, 80)}`);
 }
 
