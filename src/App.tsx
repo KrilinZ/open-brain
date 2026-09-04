@@ -2,7 +2,6 @@
 // @ts-nocheck
 import { useCallback, useEffect, useState } from "react";
 import logoBrain from "./assets/logo-brain.png";
-import { motion } from "framer-motion";
 import type { KnowledgeItem, ApiConfig, ServerConfig } from "@/types/antigravity";
 import { TabConocimiento } from "./components/tabs/TabConocimiento";
 import { TabApis } from "./components/tabs/TabApis";
@@ -11,8 +10,9 @@ import { TabMCP } from "./components/tabs/TabMCP";
 import { TabConfig } from "./components/tabs/TabConfig";
 import { TabBrainChat } from "./components/tabs/TabBrainChat";
 import { TabIngesta } from "./components/tabs/TabIngesta";
+import { TabCurro } from "./components/tabs/TabCurro";
 import Onboarding from "./components/Onboarding";
-import { Brain, Key, Server, Plug, Wifi, WifiOff, Settings, MessageSquare, FileUp } from "lucide-react";
+import { Brain, Key, Server, Plug, Wifi, WifiOff, Settings, MessageSquare, FileUp, Hammer } from "lucide-react";
 
 const isElectron = typeof window !== "undefined" && !!window.antigravity;
 
@@ -28,13 +28,11 @@ const StatusDot = ({ status, label }: { status: string; label: string }) => {
   const c = STATUS_COLOR[status] ?? STATUS_COLOR.UNKNOWN;
   return (
     <div className="flex items-center gap-1.5" title={`${label}: ${status}`}>
-      <motion.span
+      <span
         className="w-1.5 h-1.5 rounded-full block"
-        style={{ background: c.dot, boxShadow: `0 0 5px ${c.glow}` }}
-        animate={status === "OK" ? { opacity: [1, 0.3, 1] } : {}}
-        transition={{ duration: 2, repeat: Infinity }}
+        style={{ background: c.dot, boxShadow: `0 0 4px ${c.glow}` }}
       />
-      <span className="text-[8px] font-black tracking-widest uppercase" style={{ color: c.dot, fontFamily: "monospace" }}>
+      <span className="text-[10px] font-semibold tracking-wide uppercase" style={{ color: c.dot, fontFamily: "monospace" }}>
         {label}
       </span>
     </div>
@@ -52,7 +50,7 @@ async function pingOllama(): Promise<"OK" | "ERROR"> {
 // ─────────────────────────────────────────────────────────────────────────
 export default function App() {
   const [knowledgeItems, setKnowledgeItems] = useState<KnowledgeItem[]>([]);
-  const [activeTab, setActiveTab]           = useState<"brain"|"chat"|"ingesta"|"apis"|"servers"|"mcp"|"config">("brain");
+  const [activeTab, setActiveTab]           = useState<"brain"|"chat"|"curro"|"ingesta"|"apis"|"servers"|"mcp"|"config">("brain");
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [kiSearchQuery, setKiSearchQuery]   = useState("");
   const [selectedKi, setSelectedKi]         = useState<KnowledgeItem | null>(null);
@@ -157,6 +155,7 @@ export default function App() {
   const TABS = [
     { id: "brain"   as const, label: "BRAIN",      Icon: Brain,  badge: knowledgeItems.length },
     { id: "chat"    as const, label: "CHAT",        Icon: MessageSquare, badge: 0 },
+    { id: "curro"   as const, label: "CURRO",       Icon: Hammer, badge: 0 },
     { id: "ingesta" as const, label: "INGESTA",     Icon: FileUp, badge: 0 },
     { id: "apis"    as const, label: "APIs",        Icon: Key,    badge: apis.length },
     { id: "servers" as const, label: "SERVIDORES",  Icon: Server, badge: totalServers },
@@ -170,8 +169,8 @@ export default function App() {
       {/* Fondo gradiente */}
       <div className="fixed inset-0 pointer-events-none" style={{
         background: `
-          radial-gradient(ellipse 70% 50% at 10% 0%, rgba(255,45,120,0.10) 0%, transparent 60%),
-          radial-gradient(ellipse 50% 70% at 90% 100%, rgba(160,32,240,0.08) 0%, transparent 60%)
+          radial-gradient(ellipse 70% 50% at 10% 0%, rgba(255,45,120,0.06) 0%, transparent 60%),
+          radial-gradient(ellipse 50% 70% at 90% 100%, rgba(160,32,240,0.05) 0%, transparent 60%)
         `
       }} />
 
@@ -182,12 +181,9 @@ export default function App() {
       >
         {/* Izquierda: logo + título */}
         <div className="flex items-center gap-3 no-drag">
-          <motion.div
-            animate={{ filter: ["drop-shadow(0 0 6px rgba(255,45,120,0.4))", "drop-shadow(0 0 12px rgba(255,45,120,0.7))", "drop-shadow(0 0 6px rgba(255,45,120,0.4))"] }}
-            transition={{ duration: 3, repeat: Infinity }}
-          >
+          <div style={{ filter: "drop-shadow(0 0 6px rgba(255,45,120,0.35))" }}>
             <img src={logoBrain} alt="Brain" width={40} height={40} style={{ objectFit: "contain" }} />
-          </motion.div>
+          </div>
           <div>
             <div className="font-black text-lg leading-none tracking-tight" style={{
               fontFamily: "Inter, sans-serif",
@@ -197,7 +193,7 @@ export default function App() {
             }}>
               Open Brain
             </div>
-            <div className="text-[10px] text-slate-500 font-mono tracking-widest mt-0.5">
+            <div className="text-[11px] font-mono mt-0.5" style={{ color: "var(--fg-muted)", letterSpacing: "0.06em" }}>
               {knowledgeItems.length} KIs · {totalServers} srv · {apis.length} apis
             </div>
           </div>
@@ -224,19 +220,6 @@ export default function App() {
             <StatusDot status={okApis > 0 ? "OK" : "UNKNOWN"} label={`${okApis}/${apis.length} API`} />
           )}
 
-          {/* Separador */}
-          <div className="w-px h-4 bg-white/10" />
-
-          {/* LIVE dot */}
-          <motion.div
-            className="flex items-center gap-1.5 text-[9px] font-black tracking-widest"
-            style={{ color: "#ff85b3", fontFamily: "Inter, sans-serif" }}
-            animate={{ opacity: [0.8, 1, 0.8] }}
-            transition={{ duration: 2, repeat: Infinity }}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-pink-400" />
-            LIVE
-          </motion.div>
         </div>
       </div>
 
@@ -246,7 +229,7 @@ export default function App() {
           <button
             key={id}
             onClick={() => setActiveTab(id)}
-            className={`group flex items-center gap-2 px-4 py-2 text-[10px] font-black tracking-widest transition-all border-b-2 ${
+            className={`group flex items-center gap-2 px-4 py-2 text-xs font-semibold tracking-wide transition-all border-b-2 ${
               activeTab === id
                 ? "border-pink-500 text-pink-400"
                 : "border-transparent text-slate-500 hover:text-slate-300"
@@ -255,7 +238,7 @@ export default function App() {
             <Icon className={`w-3.5 h-3.5 ${activeTab === id ? 'text-pink-400' : 'text-slate-600 group-hover:text-slate-400'} transition-colors`} />
             {label}
             {badge > 0 && (
-              <span className={`text-[8px] px-1.5 py-0.5 rounded-full font-mono ${
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${
                 activeTab === id ? 'bg-pink-500/20 text-pink-400' : 'bg-white/5 text-slate-600'
               }`}>
                 {badge}
@@ -269,6 +252,7 @@ export default function App() {
       <div className="flex-1 overflow-hidden overflow-y-auto p-5">
         {activeTab === "brain"   && <TabConocimiento ctx={ctx} />}
         {activeTab === "chat"    && <TabBrainChat     ctx={ctx} />}
+        {activeTab === "curro"   && <TabCurro         ctx={ctx} />}
         {activeTab === "ingesta" && <TabIngesta       ctx={ctx} />}
         {activeTab === "apis"    && <TabApis         ctx={ctx} />}
         {activeTab === "servers" && <TabServidores   ctx={ctx} />}
