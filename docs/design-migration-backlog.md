@@ -23,6 +23,9 @@ Unidad: **el shell + la pantalla Brain vacía** (lo que se ve primero; 100 % ver
 | Fondo neón atenuado (0.10/0.08 → 0.06/0.05) | `src/App.tsx` | contención |
 | `@media (prefers-reduced-motion)` desactiva loops | `src/index.css` | accesibilidad/intención |
 | Import `motion` muerto eliminado | `src/App.tsx` | limpieza |
+| **Borrado `NeuralBackground.tsx`** (huérfano, arquetipo del tell) | — · `ff4536a` | −código muerto |
+| **Retiradas utilidades CSS muertas** (`.glass/.shimmer-text/.pulse-pink/.float/.project-group`, 0 uso) | `src/index.css` · `ff4536a` | −0.9 kB CSS, −tells |
+| Panel izquierdo Brain (stats, `NEW_KI`, empty) a escala legible, sin glow | `TabConocimiento.tsx` · `c5fb0ac` | −glow, +legibilidad |
 
 Verificado: `npm run build` verde · consola sin errores de JS · QA visual (antes/después).
 Alineado con el especialista [[diseñador-de-producto-y-visual-2026-1784230241640]]: *"nombra por
@@ -49,23 +52,23 @@ marca; los controles usan `--brand` sólido (o `--brand-strong` en hover).
 | `tabs/TabServidores.tsx` | 8/9/4 | tarjetas `from-cyan-950/from-red-950` L142-143 · glow L25,227 · glass L(form) |
 | `tabs/TabApis.tsx` ⚠️WIP | 7/8/12 | tarjetas `from-{emerald,amber,red}-950` · glass L28 · glow badges L112-114 |
 
-### P2 · Glow de color + micro-tipografía en la pantalla Brain (internos no visibles en vacío)
+### P2 · Glow de color + micro-tipografía en la pantalla Brain
 `tabs/TabConocimiento.tsx` (11/9/1): constantes `PINK`/`CYAN` hardcodeadas (L12-15) usadas como
-`GLOW_*`, `textShadow`, `boxShadow` en cabecera, tarjetas de KI (L212), tags. Micro-tipografía
-`text-[8px/9px]` masiva. **Acción:** `--brand`/`--fg-muted`/`--elev-*`; subir tipografía a `--text-xs`.
+`GLOW_*`, `textShadow`, `boxShadow`. **Panel izquierdo hecho** (`c5fb0ac`: stats/NEW_KI/empty sin
+glow, tipografía legible). **Falta** (requiere datos/QA con KIs cargados): tarjetas de KI (L212
+`boxShadow`), tags `text-[8px]`, y el visor de artefactos. **Acción:** `--brand`/`--fg-muted`/`--elev-*`.
 
 ### P3 · Micro-tipografía en mayúsculas + tracking (tab MCP)
 `tabs/TabMCP.tsx` (4/5/3): sin gradientes ni glass falso; el tell es `text-[8px/9px] font-black
 tracking-widest` en navegación de secciones y labels (L53,254,405,410). **Acción:** escala tipográfica.
 
-### P4 · Utilidades de `index.css` que no consumen tokens
-`.glass` (glassmorphism en tarjetas planas, L155), `.shimmer-text` (gradiente animado, L146-151),
-`.pulse-pink`/`.float` (loops infinitos, L133/139). **Acción:** que `.glass` se use SOLO en overlays
-reales; retirar `.shimmer-text` de títulos; los loops ya quedan gateados por `prefers-reduced-motion`.
+### P4 · Utilidades de `index.css` que no consumen tokens — ✅ HECHO (`ff4536a`)
+`.glass`, `.shimmer-text`, `.pulse-pink`, `.float`, `.project-group`: resultaron **0 uso** en todo
+el código → eran CSS muerto, **eliminadas** (no había que migrarlas, solo borrarlas).
 
-### P5 · Código muerto (borrar)
-`components/NeuralBackground.tsx` (4/2/4): red neuronal animada full-screen (55 nodos, RAF infinito)
-— **el arquetipo de "estética IA"** y además **huérfano** (sin imports en `src/`). **Acción:** borrar.
+### P5 · Código muerto — ✅ HECHO (`ff4536a`)
+`components/NeuralBackground.tsx` (red neuronal animada full-screen, arquetipo del tell, huérfano)
+**borrado**.
 
 ### ⚠️ WIP de Nacho (no tocar hasta que aterrice su refactor)
 - `tabs/TabCurro.tsx` (untracked): identidad **ámbar/naranja fuera de marca** (L109,141) + badge
