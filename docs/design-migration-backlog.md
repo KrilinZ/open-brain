@@ -45,12 +45,18 @@ El tell más caro: el gradiente `#ff2d78→#a020f0` (que solo debería ser el wo
 fondo de toggles, botones y burbujas en varias tabs. **Acción:** reservar el gradiente para la
 marca; los controles usan `--brand` sólido (o `--brand-strong` en hover).
 
-| Fichero | tells (a/m/b) | Focos (línea) |
-|---|---|---|
-| `tabs/TabConfig.tsx` | 3/4/4 | toggle L26 · botón Guardar L200 · botón Reindexar L294 |
-| `tabs/TabBrainChat.tsx` ⚠️WIP | 5/6/3 | botón acción L321 · burbuja usuario L346 · halo drop-shadow L332 (always-on) |
-| `tabs/TabServidores.tsx` | 8/9/4 | tarjetas `from-cyan-950/from-red-950` L142-143 · glow L25,227 · glass L(form) |
-| `tabs/TabApis.tsx` ⚠️WIP | 7/8/12 | tarjetas `from-{emerald,amber,red}-950` · glass L28 · glow badges L112-114 |
+| Fichero | tells (a/m/b) | Focos (línea) | Estado |
+|---|---|---|---|
+| `tabs/TabConfig.tsx` | 3/4/4 | toggle L26 · Guardar L200 · Reindexar L294 · barra progreso L303 | ✅ **HECHO** (`93a04c7`), QA en app real |
+| `tabs/TabServidores.tsx` | 8/9/4 | tarjetas `from-cyan-950/from-red-950` L142-143 · glow L25,227 · glass form | ⏳ QA de escritorio pendiente |
+| `tabs/TabBrainChat.tsx` ⚠️WIP | 5/6/3 | botón acción L321 · burbuja usuario L346 · halo drop-shadow L332 (always-on) | bloqueado por WIP |
+| `tabs/TabApis.tsx` ⚠️WIP | 7/8/12 | tarjetas `from-{emerald,amber,red}-950` · glass L28 · glow badges L112-114 | bloqueado por WIP |
+
+> **Nota de la sesión de QA de escritorio (2026-09-04):** `TabConfig` migrado y verificado en la
+> app real (Electron dev, gradiente→sólido antes/después). `TabServidores` y `TabMCP` (P3) quedaron
+> pendientes: la ventana dev abrió fuera de pantalla (posición heredada de un monitor externo) y la
+> captura salía en perspectiva/miniatura, con el hit-test cayendo en el canvas React — navegar por
+> las tabs fue poco fiable. Se retoma con la ventana fijada en pantalla o con control de pantalla completa.
 
 ### P2 · Glow de color + micro-tipografía en la pantalla Brain
 `tabs/TabConocimiento.tsx` (11/9/1): constantes `PINK`/`CYAN` hardcodeadas (L12-15) usadas como
