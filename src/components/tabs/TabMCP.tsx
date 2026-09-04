@@ -50,7 +50,7 @@ const StatusBadge = ({ status }: { status: string }) => {
   const s = map[status] ?? map.unknown;
   return (
     <span
-      className="text-[8px] font-black tracking-widest px-2 py-0.5 rounded-full border"
+      className="text-[10px] font-semibold tracking-wide px-2 py-0.5 rounded-full border"
       style={{ color: s.color, borderColor: s.color + "40", background: s.color + "12" }}
     >
       {s.label}
@@ -251,7 +251,7 @@ export function TabMCP({ ctx }: { ctx: any }) {
           <button
             key={id}
             onClick={() => setActiveSection(id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[9px] font-black tracking-widest transition-all ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-semibold tracking-wide transition-all ${
               activeSection === id
                 ? "bg-pink-500/20 text-pink-400 border border-pink-500/30"
                 : "text-slate-500 hover:text-slate-300 border border-transparent"
@@ -303,16 +303,16 @@ export function TabMCP({ ctx }: { ctx: any }) {
                 {srv.command && (
                   <div className="col-span-2 flex items-center gap-2 px-3 py-1.5 rounded-lg"
                     style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.05)" }}>
-                    <span className="text-[9px] text-slate-500 font-mono shrink-0">CMD</span>
-                    <span className="text-[9px] text-cyan-300 font-mono truncate flex-1">{srv.command}</span>
+                    <span className="text-[10px] text-slate-500 font-mono shrink-0">CMD</span>
+                    <span className="text-[10px] text-cyan-300 font-mono truncate flex-1">{srv.command}</span>
                     <CopyButton text={srv.command} />
                   </div>
                 )}
                 {srv.url && (
                   <div className="col-span-2 flex items-center gap-2 px-3 py-1.5 rounded-lg"
                     style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.05)" }}>
-                    <span className="text-[9px] text-slate-500 font-mono shrink-0">URL</span>
-                    <span className="text-[9px] text-cyan-300 font-mono truncate flex-1">{srv.url}</span>
+                    <span className="text-[10px] text-slate-500 font-mono shrink-0">URL</span>
+                    <span className="text-[10px] text-cyan-300 font-mono truncate flex-1">{srv.url}</span>
                     <CopyButton text={srv.url} />
                   </div>
                 )}
@@ -320,7 +320,7 @@ export function TabMCP({ ctx }: { ctx: any }) {
                   <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg"
                     style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.05)" }}>
                     <BookOpen className="w-3 h-3 text-pink-400" />
-                    <span className="text-[9px] text-slate-300 font-mono">{srv.kiCount} KIs</span>
+                    <span className="text-[10px] text-slate-300 font-mono">{srv.kiCount} KIs</span>
                   </div>
                 )}
               </div>
@@ -383,7 +383,7 @@ export function TabMCP({ ctx }: { ctx: any }) {
           </div>
 
           {/* KI count */}
-          <div className="text-[9px] text-slate-600 text-center shrink-0">
+          <div className="text-[10px] text-slate-600 text-center shrink-0">
             {kis.length} KIs {search ? `para "${search}"` : "totales"} · ~/.gemini/antigravity/knowledge/
           </div>
         </div>
@@ -402,12 +402,12 @@ export function TabMCP({ ctx }: { ctx: any }) {
           {profile.codingStyle && (
             <div className="rounded-xl p-4 border"
               style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,45,120,0.15)" }}>
-              <div className="text-[9px] font-black text-pink-400 tracking-widest mb-3">CODING STYLE</div>
+              <div className="text-[10px] font-semibold text-pink-400 tracking-wide mb-3">CODING STYLE</div>
               <div className="grid grid-cols-2 gap-2">
                 {Object.entries(profile.codingStyle).filter(([, v]) => v).map(([k, v]) => (
                   <div key={k} className="px-3 py-2 rounded-lg"
                     style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.05)" }}>
-                    <div className="text-[8px] text-slate-500 uppercase tracking-widest">{k}</div>
+                    <div className="text-[10px] text-slate-500 uppercase tracking-widest">{k}</div>
                     <div className="text-[10px] text-cyan-300 mt-0.5 font-mono">{v as string}</div>
                   </div>
                 ))}
@@ -422,7 +422,7 @@ export function TabMCP({ ctx }: { ctx: any }) {
               <Zap className="w-3.5 h-3.5 text-amber-400" />
               <span className="text-xs font-bold text-white">Auto Learn</span>
             </div>
-            <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
+            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
               profile.autoLearn ? "text-emerald-400 bg-emerald-400/10" : "text-red-400 bg-red-400/10"
             }`}>
               {profile.autoLearn ? "ACTIVO" : "INACTIVO"}
@@ -433,14 +433,14 @@ export function TabMCP({ ctx }: { ctx: any }) {
           {profile.learnedPatterns && profile.learnedPatterns.length > 0 && (
             <div className="rounded-xl p-4 border"
               style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,45,120,0.15)" }}>
-              <div className="text-[9px] font-black text-pink-400 tracking-widest mb-3">
+              <div className="text-[10px] font-semibold text-pink-400 tracking-wide mb-3">
                 LEARNED PATTERNS ({profile.learnedPatterns.length})
               </div>
               <div className="flex flex-col gap-1.5">
                 {profile.learnedPatterns.map((p, i) => (
                   <div key={i} className="flex items-start gap-2 px-3 py-2 rounded-lg"
                     style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.04)" }}>
-                    <span className="text-[9px] text-pink-500 font-mono shrink-0 mt-0.5">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="text-[10px] text-pink-500 font-mono shrink-0 mt-0.5">{String(i + 1).padStart(2, "0")}</span>
                     <span className="text-[10px] text-slate-300">{truncate(p, 120)}</span>
                   </div>
                 ))}
@@ -452,7 +452,7 @@ export function TabMCP({ ctx }: { ctx: any }) {
           {profile.customInstructions && (
             <div className="rounded-xl p-4 border"
               style={{ background: "rgba(255,255,255,0.02)", borderColor: "rgba(255,45,120,0.15)" }}>
-              <div className="text-[9px] font-black text-pink-400 tracking-widest mb-2">CUSTOM INSTRUCTIONS</div>
+              <div className="text-[10px] font-semibold text-pink-400 tracking-wide mb-2">CUSTOM INSTRUCTIONS</div>
               <p className="text-[10px] text-slate-400 leading-relaxed whitespace-pre-wrap">
                 {profile.customInstructions.slice(0, 400)}{profile.customInstructions.length > 400 ? "…" : ""}
               </p>

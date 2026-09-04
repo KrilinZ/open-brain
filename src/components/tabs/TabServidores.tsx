@@ -24,10 +24,10 @@ function CircleGauge({ pct, label, detail, size = 52 }: { pct: number; label: st
             className="transition-all duration-1000 ease-out"
             style={{ filter: `drop-shadow(0 0 4px ${color})` }} />
         </svg>
-        <div className={`absolute font-black text-[9px] ${colorClass}`}>{pct}%</div>
+        <div className={`absolute font-black text-[10px] ${colorClass}`}>{pct}%</div>
       </div>
       <div className="flex flex-col min-w-0">
-        <div className="text-[7px] text-slate-500 font-black uppercase tracking-widest leading-none">{label}</div>
+        <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide leading-none">{label}</div>
         <div className="text-[10px] font-mono text-white mt-1 opacity-80 truncate">{detail}</div>
       </div>
     </div>
@@ -50,7 +50,7 @@ function ServerForm({ server, onSave, onCancel }: { server: any; onSave: (s: any
       className="rounded-xl border border-pink-500/30 bg-black/60 p-5 space-y-4 backdrop-blur-sm"
     >
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-black tracking-widest text-pink-400">
+        <div className="text-[10px] font-semibold tracking-wide text-pink-400">
           {server.id ? 'EDITAR SERVIDOR' : 'NUEVO SERVIDOR'}
         </div>
         <button onClick={onCancel} className="text-slate-500 hover:text-white transition-colors"><X className="w-4 h-4" /></button>
@@ -58,12 +58,12 @@ function ServerForm({ server, onSave, onCancel }: { server: any; onSave: (s: any
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-[8px] text-slate-500 font-black uppercase tracking-widest block mb-1">Nombre</label>
+          <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide block mb-1">Nombre</label>
           <input value={form.nombre} onChange={e => set('nombre', e.target.value)} placeholder="Mi VPS"
             className="w-full bg-white/5 border border-white/10 rounded-md px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-pink-500/50 focus:outline-none transition-colors" />
         </div>
         <div>
-          <label className="text-[8px] text-slate-500 font-black uppercase tracking-widest block mb-1">IP</label>
+          <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide block mb-1">IP</label>
           <input value={form.ip} onChange={e => set('ip', e.target.value)} placeholder="84.247.166.121"
             className="w-full bg-white/5 border border-white/10 rounded-md px-3 py-2 text-xs text-white font-mono placeholder:text-slate-600 focus:border-pink-500/50 focus:outline-none transition-colors" />
         </div>
@@ -71,26 +71,26 @@ function ServerForm({ server, onSave, onCancel }: { server: any; onSave: (s: any
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-[8px] text-slate-500 font-black uppercase tracking-widest block mb-1">Proveedor</label>
+          <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide block mb-1">Proveedor</label>
           <input value={form.proveedor} onChange={e => set('proveedor', e.target.value)} placeholder="Contabo / Hetzner / AWS"
             className="w-full bg-white/5 border border-white/10 rounded-md px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-pink-500/50 focus:outline-none transition-colors" />
         </div>
         <div>
-          <label className="text-[8px] text-slate-500 font-black uppercase tracking-widest block mb-1">OS</label>
+          <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide block mb-1">OS</label>
           <input value={form.os} onChange={e => set('os', e.target.value)} placeholder="Ubuntu 24.04"
             className="w-full bg-white/5 border border-white/10 rounded-md px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:border-pink-500/50 focus:outline-none transition-colors" />
         </div>
       </div>
 
       <div>
-        <label className="text-[8px] text-slate-500 font-black uppercase tracking-widest block mb-1">Comando SSH</label>
+        <label className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide block mb-1">Comando SSH</label>
         <input value={form.ssh} onChange={e => set('ssh', e.target.value)}
           placeholder="ssh -i ~/.ssh/id_rsa root@84.247.166.121"
           className="w-full bg-white/5 border border-white/10 rounded-md px-3 py-2 text-xs text-white font-mono placeholder:text-slate-600 focus:border-pink-500/50 focus:outline-none transition-colors" />
       </div>
 
       <div className="flex justify-end gap-2 pt-1">
-        <button onClick={onCancel} className="px-4 py-1.5 text-[10px] font-black tracking-widest text-slate-400 hover:text-white transition-colors">
+        <button onClick={onCancel} className="px-4 py-1.5 text-[10px] font-semibold tracking-wide text-slate-400 hover:text-white transition-colors">
           CANCELAR
         </button>
         <button
@@ -99,7 +99,7 @@ function ServerForm({ server, onSave, onCancel }: { server: any; onSave: (s: any
             onSave({ ...form, id });
           }}
           disabled={!form.nombre.trim() || !form.ssh.trim()}
-          className="px-4 py-1.5 text-[10px] font-black tracking-widest bg-pink-500/20 text-pink-400 border border-pink-500/30 rounded-md hover:bg-pink-500/30 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          className="px-4 py-1.5 text-[10px] font-semibold tracking-wide bg-pink-500/20 text-pink-400 border border-pink-500/30 rounded-md hover:bg-pink-500/30 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
         >
           GUARDAR
         </button>
@@ -159,17 +159,17 @@ function ServerCard({ srv, liveStatus, onEdit, onDelete, onCheck, isChecking }: 
             <div className="flex items-center gap-1.5 shrink-0">
               {isOnline && (
                 <motion.div animate={{ opacity: [1, 0.4, 1] }} transition={{ duration: 2, repeat: Infinity }}
-                  className="flex items-center gap-1 text-[8px] font-black tracking-widest text-cyan-400">
+                  className="flex items-center gap-1 text-[10px] font-semibold tracking-wide text-cyan-400">
                   <Wifi className="w-3 h-3" /> ONLINE
                 </motion.div>
               )}
               {isOffline && (
-                <div className="flex items-center gap-1 text-[8px] font-black tracking-widest text-red-400">
+                <div className="flex items-center gap-1 text-[10px] font-semibold tracking-wide text-red-400">
                   <WifiOff className="w-3 h-3" /> OFFLINE
                 </div>
               )}
               {isUnknown && (
-                <div className="text-[8px] font-black tracking-widest text-slate-500">NO CHECKED</div>
+                <div className="text-[10px] font-semibold tracking-wide text-slate-500">NO CHECKED</div>
               )}
             </div>
           </div>
@@ -179,24 +179,24 @@ function ServerCard({ srv, liveStatus, onEdit, onDelete, onCheck, isChecking }: 
             <span>{srv.os}</span>
             {srv.proveedor && <><span className="text-slate-700">·</span><span>{srv.proveedor}</span></>}
           </div>
-          {uptime && <div className="text-[9px] font-mono text-slate-600 mt-1">⏱ {uptime}</div>}
-          {lastCheck && <div className="text-[8px] font-mono text-slate-700 mt-0.5">Último check: {lastCheck}</div>}
+          {uptime && <div className="text-[10px] font-mono text-slate-600 mt-1">⏱ {uptime}</div>}
+          {lastCheck && <div className="text-[10px] font-mono text-slate-700 mt-0.5">Último check: {lastCheck}</div>}
         </div>
       </div>
 
       {/* Actions bar */}
       <div className="px-4 pb-3 flex gap-1.5">
         <button onClick={onCheck} disabled={isChecking}
-          className="flex items-center gap-1 px-2.5 py-1 text-[9px] font-black tracking-widest bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-cyan-400 hover:border-cyan-500/30 transition-all disabled:opacity-30">
+          className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold tracking-wide bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-cyan-400 hover:border-cyan-500/30 transition-all disabled:opacity-30">
           <RefreshCw className={`w-3 h-3 ${isChecking ? 'animate-spin' : ''}`} />
           {isChecking ? 'CHECKING...' : 'CHECK'}
         </button>
         <button onClick={onEdit}
-          className="flex items-center gap-1 px-2.5 py-1 text-[9px] font-black tracking-widest bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-pink-400 hover:border-pink-500/30 transition-all">
+          className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold tracking-wide bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-pink-400 hover:border-pink-500/30 transition-all">
           <Edit3 className="w-3 h-3" /> EDIT
         </button>
         <button onClick={onDelete}
-          className="flex items-center gap-1 px-2.5 py-1 text-[9px] font-black tracking-widest bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-red-400 hover:border-red-500/30 transition-all ml-auto">
+          className="flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold tracking-wide bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-red-400 hover:border-red-500/30 transition-all ml-auto">
           <Trash2 className="w-3 h-3" />
         </button>
       </div>
@@ -214,12 +214,12 @@ function ServerCard({ srv, liveStatus, onEdit, onDelete, onCheck, isChecking }: 
         <div className="border-t border-white/5 px-4 py-3 grid grid-cols-2 gap-4">
           {/* Projects */}
           <div>
-            <div className="text-[8px] text-slate-500 font-black uppercase tracking-widest mb-2 flex items-center gap-1.5">
+            <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide mb-2 flex items-center gap-1.5">
               <HardDrive className="w-3 h-3" /> Projects <span className="text-slate-600">[{srv.proyectos?.length || 0}]</span>
             </div>
             <div className="space-y-1">
               {srv.proyectos?.map((p: any, idx: number) => (
-                <div key={idx} className="flex justify-between items-center bg-black/30 px-2 py-1.5 text-[8px] font-mono border border-white/5 rounded">
+                <div key={idx} className="flex justify-between items-center bg-black/30 px-2 py-1.5 text-[10px] font-mono border border-white/5 rounded">
                   <span className={`text-slate-300 truncate ${!p.activo && 'opacity-40'}`}>{p.nombre}</span>
                   <motion.div
                     animate={p.activo ? { opacity: [1, 0.3, 1] } : {}}
@@ -233,12 +233,12 @@ function ServerCard({ srv, liveStatus, onEdit, onDelete, onCheck, isChecking }: 
 
           {/* Containers */}
           <div>
-            <div className="text-[8px] text-slate-500 font-black uppercase tracking-widest mb-2 flex items-center gap-1.5">
+            <div className="text-[10px] text-slate-500 font-semibold uppercase tracking-wide mb-2 flex items-center gap-1.5">
               <Container className="w-3 h-3" /> Containers <span className="text-slate-600">[{srv.containers?.length || 0}]</span>
             </div>
             <div className="space-y-1">
               {srv.containers?.map((c: any, idx: number) => (
-                <div key={idx} className="flex justify-between items-center bg-black/30 px-2 py-1.5 text-[8px] font-mono border border-white/5 rounded">
+                <div key={idx} className="flex justify-between items-center bg-black/30 px-2 py-1.5 text-[10px] font-mono border border-white/5 rounded">
                   <span className="text-slate-300 truncate">{c.nombre}</span>
                   <span className="text-cyan-500 opacity-60">:{c.puerto}</span>
                 </div>
@@ -314,7 +314,7 @@ export const TabServidores = ({ ctx }: { ctx: any }) => {
             Node Grid
           </div>
           {servers.length > 0 && (
-            <div className="flex items-center gap-1.5 text-[9px] font-mono text-slate-600">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-600">
               <span className="text-cyan-400">{onlineCount}</span>/<span>{servers.length}</span> online
             </div>
           )}
@@ -322,13 +322,13 @@ export const TabServidores = ({ ctx }: { ctx: any }) => {
         <div className="flex gap-2">
           {servers.length > 0 && (
             <button onClick={handleForceCheckAll} disabled={isForceChecking}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[9px] font-black tracking-widest bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-cyan-400 hover:border-cyan-500/30 transition-all disabled:opacity-30">
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold tracking-wide bg-white/5 border border-white/10 rounded-md text-slate-400 hover:text-cyan-400 hover:border-cyan-500/30 transition-all disabled:opacity-30">
               <RefreshCw className={`w-3 h-3 ${isForceChecking ? 'animate-spin' : ''}`} />
               {isForceChecking ? 'CHECKING ALL...' : 'CHECK ALL'}
             </button>
           )}
           <button onClick={() => { setEditingServer(null); setShowForm(true); }}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[9px] font-black tracking-widest bg-pink-500/15 border border-pink-500/30 rounded-md text-pink-400 hover:bg-pink-500/25 transition-all">
+            className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold tracking-wide bg-pink-500/15 border border-pink-500/30 rounded-md text-pink-400 hover:bg-pink-500/25 transition-all">
             <Plus className="w-3 h-3" /> ADD SERVER
           </button>
         </div>
