@@ -47,13 +47,54 @@
     --ring: 330 100% 60%;
   }
 
+  /* ────────────────────────────────────────────────────────────────────────
+     TOKENS DE DISEÑO — fuente única. Ver docs/DESIGN.md para el porqué.
+     Se nombran por ROL (función), no por color, para recolorear sin renombrar.
+     Paridad: estos valores son los que ya usaba la app; aquí se NOMBRAN y
+     documentan para que la UI consuma tokens en vez de hexes sueltos.
+     ──────────────────────────────────────────────────────────────────────── */
+  :root {
+    /* Color — dos niveles de elevación, no cinco */
+    --bg-base:   #0f0a1a;                 /* fondo de app */
+    --bg-raised: hsl(260 18% 10%);        /* fondo de tarjeta (= --card) */
+    --fg:        #f0eeff;                 /* texto primario (AA sobre --bg-base) */
+    --fg-muted:  hsl(260 10% 55%);        /* texto secundario (= --muted-foreground) */
+
+    /* Acento: única fuente de saturación fuerte. ≤ ~10% del área de una vista. */
+    --brand:        #ff2d78;              /* interactivo y "vivo" del RAG */
+    --brand-strong: #c026d3;
+    --border-subtle: rgba(255, 45, 120, 0.15);
+
+    /* Estado — semántico, nunca decorativo (dots de servidores/APIs) */
+    --ok:   #22d3ee;
+    --warn: #f59e0b;
+    --err:  #f43f5e;
+
+    /* Escala tipográfica — paso ~1.2 (rem). No hay nada por debajo de --text-xs. */
+    --text-xs: 0.75rem;  --text-sm: 0.875rem; --text-base: 1rem;
+    --text-lg: 1.125rem; --text-xl: 1.375rem; --text-2xl: 1.75rem;
+
+    /* Espacio — escala de 4px. Todo padding/gap/margen sale de aquí. */
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px;
+    --space-4: 16px; --space-6: 24px; --space-8: 32px;
+
+    /* Radio y elevación — la profundidad la da una sombra NEUTRA, no un glow de color. */
+    --radius-sm: 6px; --radius-md: 10px; --radius-lg: 16px;
+    --elev-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --elev-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+    /* Movimiento — presupuesto: ≤ 1 animación ambiental por vista (ver DESIGN.md §1). */
+    --dur-fast: 120ms; --dur-base: 200ms; --dur-slow: 320ms;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
   * { border-color: var(--color-border); box-sizing: border-box; }
 
   html { scroll-behavior: auto !important; }
 
   body {
-    background: #0f0a1a;
-    color: #f0eeff;
+    background: var(--bg-base);
+    color: var(--fg);
     font-family: 'Inter', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
