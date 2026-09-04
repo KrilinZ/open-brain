@@ -136,6 +136,13 @@ npm run build     # tsc -b (typecheck) + vite
 - **Cero dependencias nativas**: rompen la notarización del `.dmg` de macOS — por eso se descartó cuantizar con módulos nativos hasta ~100× de crecimiento (punto de equilibrio medido, no supuesto).
 - **Vectores Float32/base64 unitarios**: el coseno se reduce a producto escalar; el índice pasó de 27 MB a ~17 MB con más chunks.
 
+**Documentación de ingeniería** (el *porqué*, no solo el *qué*):
+
+- 📐 [`docs/adr/`](docs/adr/) — Architecture Decision Records. [ADR 0001](docs/adr/0001-recuperacion-hibrida-rrf.md): recuperación híbrida + RRF, con alternativas y consecuencias.
+- 🔬 [`docs/postmortems/`](docs/postmortems/) — postmortems blameless. [Redacción de credenciales](docs/postmortems/2026-09-04-redaccion-credenciales-sin-prefijo.md): un near-miss de exfiltración cazado en auditoría propia.
+- 🎨 [`docs/DESIGN.md`](docs/DESIGN.md) — sistema de diseño y tokens (y autocrítica de la "estética IA por defecto").
+- 🎥 [`docs/ARQUITECTURA-walkthrough.md`](docs/ARQUITECTURA-walkthrough.md) — guion del recorrido de arquitectura.
+
 ## 📦 Instalación
 
 Requisitos: **Node 20+**, macOS Apple Silicon (para el `.dmg`; el core corre en cualquier plataforma Electron).
