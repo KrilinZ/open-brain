@@ -171,3 +171,9 @@
 .project-group:hover {
   border-color: rgba(255, 45, 120, 0.8);
 }
+
+/* ── ACCESIBILIDAD ── respeta la preferencia del sistema: sin loops ambientales. */
+@media (prefers-reduced-motion: reduce) {
+  .pulse-pink, .float, .shimmer-text { animation: none !important; }
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+}

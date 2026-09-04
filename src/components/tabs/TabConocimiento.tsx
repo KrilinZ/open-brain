@@ -568,24 +568,15 @@ export const TabConocimiento = ({ ctx }: { ctx: AppContextProps }) => {
               exit={{ opacity: 0 }}
               className="flex flex-col items-center justify-center h-full gap-6"
             >
-              {/* Brain SVG grande pulsando */}
-              <motion.div
-                animate={{
-                  filter: [
-                    "drop-shadow(0 0 10px #ff2d78) drop-shadow(0 0 30px #ff2d7840)",
-                    "drop-shadow(0 0 25px #ff2d78) drop-shadow(0 0 60px #ff2d7860)",
-                    "drop-shadow(0 0 10px #ff2d78) drop-shadow(0 0 30px #ff2d7840)",
-                  ],
-                }}
-                transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-              >
+              {/* Marca de agua del estado vacío: glow único y sutil, sin loop ambiental (ver docs/DESIGN.md §1). */}
+              <div style={{ filter: "drop-shadow(0 0 16px rgba(255,45,120,0.35))", opacity: 0.9 }}>
                 <img src={logoBrain} alt="Brain" width={90} height={90} style={{ objectFit: "contain" }} />
-              </motion.div>
-              <div className="text-center space-y-1">
-                <div className="text-[11px] font-black tracking-widest" style={{ color: "#ff85b3" }}>
-                  SELECCIONA UN KI
+              </div>
+              <div className="text-center space-y-1.5">
+                <div className="text-sm font-semibold tracking-wide" style={{ color: "#ff85b3" }}>
+                  Selecciona un KI
                 </div>
-                <div className="text-[9px] font-mono text-slate-700 tracking-widest">
+                <div className="text-[11px] font-mono" style={{ color: "var(--fg-muted)", letterSpacing: "0.04em" }}>
                   {totalKIs} knowledge items · {totalProjects} proyectos
                 </div>
               </div>
