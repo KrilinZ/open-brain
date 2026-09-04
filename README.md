@@ -106,6 +106,36 @@ Diseñado con honestidad, no con humo:
 
 > **Nota honesta:** el chat usa un LLM en la nube (OpenRouter), así que el *prompt fundamentado* sí sale de tu máquina (minimizado y redactado). Para cero-nube, activa el modo *solo-local* en Ajustes (recuperación sin generación).
 
+## 🧪 Rigor: tests, CI y auditorías adversariales
+
+El motor de recuperación no se construyó a ojo: cada bug de correctitud se reprodujo, se
+arregló y se **fijó con un test o un invariante** para que no vuelva. `npm test` (batería
+`node:test`, cero dependencias) y el CI (`.github/workflows/ci.yml`: secret-scan de todo el
+árbol → tests → typecheck+build) corren en cada push.
+
+```bash
+npm test          # regresiones fijadas (plurales, redacción de secretos, desborde de chunks)
+npm run build     # tsc -b (typecheck) + vite
+```
+
+**Auditorías adversariales — hallazgo → causa raíz → invariante → dónde se arregló:**
+
+| Hallazgo | Causa raíz | Invariante / fix | Dónde |
+|---|---|---|---|
+| **Regresión de plurales** (569 pares del corpus dejaban de casar) | cortar siempre `-es` colapsaba `bases`→`bas` mientras `base` seguía `base` | singular↔plural deben casar; `pluralVariants()` genera **ambas** candidatas | `lib/rag/normalize.mjs` · `test/normalize.test.mjs` |
+| **Exfiltración de credenciales** al LLM remoto | la redacción solo cubría claves **con prefijo**; los secretos del vault sin prefijo salían íntegros por la expansión de contexto | ante la duda, **no enviar**: redacción de credenciales etiquetadas, sin falsos positivos sobre prosa | `lib/rag/sensitivity.mjs` · `test/sensitivity.test.mjs` |
+| **RRF que nunca fusionaba** | léxico troceaba 1000/150 y vectorial 900/120 → las firmas de dedup jamás coincidían | chunking **canónico compartido** (`CHUNK_MAX_CHARS/OVERLAP`) entre ambas ramas | `lib/rag/chunk.mjs` |
+| **Chunks por encima del tope** (236 chunks >900 en prod) | el solape de cola empujaba el chunk por encima de `maxChars` | ningún chunk supera `maxChars`, ni con solape | `lib/rag/chunk.mjs` · `test/chunk.test.mjs` |
+| **51,5 % del corpus no buscable** | `MAX_CHUNKS_PER_KI=12` indexaba solo ~10.800 chars/KI | el tope es un **cortafuegos** contra un KI patológico, no un límite operativo (600) | `lib/rag/indexer.mjs` |
+| **Crash del servidor MCP** | un `tools/call` sin `params` mataba el proceso (async sin `.catch`) | toda petición se aísla; el server drena las peticiones en vuelo | `scripts/mcp-ki-server.mjs` |
+
+**Decisiones de arquitectura (con su porqué):**
+
+- **Retrieval híbrido BM25 + vectorial + RRF**, no solo-vectorial: el léxico gana en nombres propios, siglas, códigos y jerga exacta.
+- **Embeddings 100 % locales** (`@xenova/transformers`, WASM): sin claves, los datos no salen de la máquina, y **degrada con elegancia a léxico** si el embebedor falta.
+- **Cero dependencias nativas**: rompen la notarización del `.dmg` de macOS — por eso se descartó cuantizar con módulos nativos hasta ~100× de crecimiento (punto de equilibrio medido, no supuesto).
+- **Vectores Float32/base64 unitarios**: el coseno se reduce a producto escalar; el índice pasó de 27 MB a ~17 MB con más chunks.
+
 ## 📦 Instalación
 
 Requisitos: **Node 20+**, macOS Apple Silicon (para el `.dmg`; el core corre en cualquier plataforma Electron).
