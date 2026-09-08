@@ -39,14 +39,6 @@ const StatusDot = ({ status, label }: { status: string; label: string }) => {
   );
 };
 
-// ── Helpers de ping (lightweight, en renderer) ───────────────────────────
-async function pingOllama(): Promise<"OK" | "ERROR"> {
-  try {
-    const r = await fetch("http://localhost:11434/api/tags", { signal: AbortSignal.timeout(2000) });
-    return r.ok ? "OK" : "ERROR";
-  } catch { return "ERROR"; }
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 export default function App() {
   const [knowledgeItems, setKnowledgeItems] = useState<KnowledgeItem[]>([]);
@@ -63,9 +55,6 @@ export default function App() {
   const [apis, setApis]                     = useState<ApiConfig[]>([]);
   const [servers, setServers]               = useState<ServerConfig[]>([]);
   const [serverStatuses, setServerStatuses] = useState<Record<string, any>>({});
-
-  // ── Status de header ──
-  const [ollamaStatus, setOllamaStatus]     = useState<"OK"|"ERROR"|"UNKNOWN">("UNKNOWN");
 
   // ── Cargar KIs ──
   const refreshAll = useCallback(async () => {
@@ -116,13 +105,6 @@ export default function App() {
       setServerStatuses(statuses);
     });
     return unsub;
-  }, []);
-
-  // ── Ping Ollama (lightweight, 30s interval) ──
-  useEffect(() => {
-    pingOllama().then(setOllamaStatus);
-    const iv = setInterval(() => pingOllama().then(setOllamaStatus), 30_000);
-    return () => clearInterval(iv);
   }, []);
 
   // ── Primer arranque: mostrar onboarding si no está completado (DMG vacío) ──
@@ -201,9 +183,6 @@ export default function App() {
 
         {/* Derecha: indicadores de status */}
         <div className="no-drag flex items-center gap-3">
-          {/* Ollama local */}
-          <StatusDot status={ollamaStatus} label="Ollama" />
-
           {/* Servers (aggregated) */}
           {totalServers > 0 && (
             <div className="flex items-center gap-1 text-[8px] font-mono">
