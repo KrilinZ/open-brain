@@ -117,6 +117,16 @@ for (const id of onlyGemini) {
   if (APPLY) copyDir(path.join(GEMINI_DIR, id), path.join(CANONICAL_DIR, id));
 }
 
+// Deduplica referencias por valor (soporta refs string y objeto {type,url,...}).
+function dedupRefs(arr) {
+  const seen = new Set(); const out = [];
+  for (const r of (arr || [])) {
+    const k = typeof r === 'string' ? r : JSON.stringify(r);
+    if (!seen.has(k)) { seen.add(k); out.push(r); }
+  }
+  return out;
+}
+
 // 2) KIs en ambos -> unir
 for (const id of inBoth) {
   const gDir = path.join(GEMINI_DIR, id);
@@ -153,7 +163,7 @@ for (const id of inBoth) {
   const gMeta = readJson(path.join(gDir, 'metadata.json')) || {};
   const cMeta = readJson(path.join(cDir, 'metadata.json')) || {};
   const win = newer(gMeta, cMeta); // 'a'=gemini gana, 'b'=canonical gana
-  const refs = [...new Set([...(gMeta.references || []), ...(cMeta.references || [])])];
+  const refs = dedupRefs([...(gMeta.references || []), ...(cMeta.references || [])]);
   const merged = {
     ...cMeta,
     title: cMeta.title || gMeta.title,
@@ -163,10 +173,10 @@ for (const id of inBoth) {
     references: refs,
   };
   const changed =
-    merged.summary !== (cMeta.summary || '') ||
-    merged.updatedAt !== (cMeta.updatedAt || '') ||
+    (merged.summary || '') !== (cMeta.summary || '') ||
+    (merged.updatedAt || '') !== (cMeta.updatedAt || '') ||
     refs.length !== (cMeta.references || []).length ||
-    merged.title !== (cMeta.title || '');
+    (merged.title || '') !== (cMeta.title || '');
   if (changed) {
     report.metadataUpdated.push(id);
     touched = true;
