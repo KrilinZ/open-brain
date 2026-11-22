@@ -11,6 +11,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "lint:node": "eslint -c eslint.node.config.js .",
+    "hub-index-lint": "node scripts/hub-index-lint.mjs",
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -b",
     "preview": "vite preview",
@@ -24,7 +26,8 @@
     "ki:get": "node scripts/ki-cli.mjs get",
     "ki:mcp": "node scripts/mcp-ki-server.mjs",
     "ki:reconcile": "node scripts/ki-reconcile.mjs --dry-run",
-    "ki:reconcile:apply": "node scripts/ki-reconcile.mjs --apply"
+    "ki:reconcile:apply": "node scripts/ki-reconcile.mjs --apply",
+    "smoke:sandbox": "electron scripts/smoke-preload-sandbox.cjs"
   },
   "build": {
     "appId": "com.openbrain.app",
