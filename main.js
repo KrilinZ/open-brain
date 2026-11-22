@@ -2073,7 +2073,9 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      // sandbox activado el 22-nov-2026: el preload solo usa contextBridge, ipcRenderer y webUtils,
+      // que existen en preloads con sandbox. Lo comprueba scripts/smoke-preload-sandbox.cjs.
+      sandbox: true,
       preload: preloadPath,
     },
   });
@@ -2771,30 +2773,53 @@ try {
 } catch (err) {}
 
 let kiDaemonInterval = null;
+let kiDaemonFailCount = 0;
+let kiDaemonRunning = false;
+
+function scheduleKiDaemon() {
+  // Backoff exponencial: 5m base, x2 por fallo consecutivo, max 2h
+  const backoffMin = Math.min(5 * Math.pow(2, kiDaemonFailCount), 120);
+  if (kiDaemonInterval) clearTimeout(kiDaemonInterval); // nunca 2 cadenas vivas
+  kiDaemonInterval = setTimeout(runKiDaemon, backoffMin * 60 * 1000);
+}
 
 function runKiDaemon() {
-  if (!isKiAutoMode) return;
+  if (!isKiAutoMode) { scheduleKiDaemon(); return; }
+  if (kiDaemonRunning) { scheduleKiDaemon(); return; } // no solapar runs
   try {
     const scriptPath = path.join(__dirname, 'scripts', 'ki-daemon.mjs');
-    exec(`node "${scriptPath}"`, (error, stdout, stderr) => {
+    if (!fs.existsSync(scriptPath)) {
+      // No spamear el log: 1 línea por cambio de estado
+      if (kiDaemonFailCount === 0) debugLog('[KI Daemon] script no encontrado (empaquetado sin scripts/), backoff 2h');
+      kiDaemonFailCount = Math.max(kiDaemonFailCount, 24); // cap backoff a 2h
+      scheduleKiDaemon();
+      return;
+    }
+    kiDaemonRunning = true;
+    exec(`node "${scriptPath}"`, { timeout: 4 * 60 * 1000 }, (error, stdout, stderr) => {
+      kiDaemonRunning = false;
       if (error) {
-         debugLog(`[KI Daemon] Error: ${error.message}`);
-         return;
+        kiDaemonFailCount++;
+        debugLog(`[KI Daemon] Error (fallo #${kiDaemonFailCount}): ${String(error.message).slice(0, 200)}`);
+      } else {
+        if (kiDaemonFailCount > 0) debugLog(`[KI Daemon] recuperado tras ${kiDaemonFailCount} fallos`);
+        kiDaemonFailCount = 0;
+        if (stdout && stdout.trim().length > 0) {
+          debugLog(`[KI Daemon] ${stdout.trim()}`);
+        }
       }
-      if (stdout && stdout.trim().length > 0) {
-         debugLog(`[KI Daemon] ${stdout.trim()}`);
-      }
+      scheduleKiDaemon();
     });
   } catch (err) {
+    kiDaemonRunning = false;
+    kiDaemonFailCount++;
     debugLog(`[KI Daemon] Spawn exception: ${err.message}`);
+    scheduleKiDaemon();
   }
 }
 
-// Check every 5 minutes (300,000 ms)
-kiDaemonInterval = setInterval(runKiDaemon, 5 * 60 * 1000);
-
-// Also run once 15 seconds after app startup if enabled
-setTimeout(runKiDaemon, 15000);
+// Primer run 15s tras arranque; los siguientes vía backoff
+kiDaemonInterval = setTimeout(runKiDaemon, 15000);
 
 ipcMain.handle('ag:get-ki-auto-mode', () => {
   return isKiAutoMode;

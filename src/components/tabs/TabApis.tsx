@@ -181,7 +181,7 @@ function ApiCard({ api, onEdit, onDelete }: { api: any; onEdit: () => void; onDe
       {/* Footer: Key hash + actions */}
       <div className="mt-auto border-t border-white/5 px-4 py-2.5 flex items-center justify-between">
         <div className={`text-[8px] font-mono truncate select-all transition-colors ${api.status === 'ERROR' ? 'text-red-400' : 'text-slate-600 hover:text-cyan-400'}`}>
-          {api.apiKey?.slice(0, 16) || 'NO_KEY'}···
+          {api.hasKey ? (api.keyMask || '••••') : 'NO_KEY'}
         </div>
         <div className="flex gap-1 shrink-0">
           <button onClick={onEdit}
