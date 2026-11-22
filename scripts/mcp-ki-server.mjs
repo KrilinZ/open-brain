@@ -16,6 +16,14 @@ import * as ragRetriever from '../lib/rag/retriever.mjs';
 import * as vectorIndex from '../lib/rag/vector-index.mjs';
 import { normalizeText, contentTerms, termRegex } from '../lib/rag/normalize.mjs';
 import * as kiStore from '../lib/ki-store.mjs';
+import { validateToolArgs, normalizeToolFlags } from '../lib/mcp-args.mjs';
+import { negotiateProtocol, selectPatterns } from '../lib/mcp-protocol.mjs';
+import { redactCredentials } from '../lib/rag/sensitivity.mjs';
+
+// Los resultados de BÚSQUEDA nunca enseñan credenciales (22-nov-2026): un extracto sale en
+// cualquier consulta que roce el KI, también en las que no buscaban la clave. Quien la
+// necesite la lee a propósito con get_ki, que no se toca.
+const safeSnippet = (s) => redactCredentials(s).replaceAll('‹redactado›', '‹credencial oculta: léela con get_ki›');
 
 // Store canónico unificado (superset de OpenBrain + Antigravity). Fuente de verdad.
 // Se puede sobreescribir con la variable de entorno OPENBRAIN_KI_DIR.
@@ -278,6 +286,9 @@ function createOrUpdateKI({ titulo, resumen, contenido, force = false }) {
 
 /* ─── Definición de herramientas MCP ─────────────────────────── */
 
+// Sin «default» en los esquemas (17-sep-2026): algunos clientes MCP convierten un
+// «default» en campo obligatorio y rechazan la llamada si no se envía. Los valores por
+// defecto viven en los handlers y en lib/mcp-args.mjs; la descripción los documenta.
 const TOOLS = [
   {
     name: 'list_kis',
@@ -292,17 +303,14 @@ const TOOLS = [
         limit: {
           type: 'number',
           description: 'Máximo de KIs a devolver (por defecto 60). Usa offset para paginar.',
-          default: 60,
         },
         offset: {
           type: 'number',
           description: 'Desplazamiento para paginación (por defecto 0).',
-          default: 0,
         },
         verbose: {
           type: 'boolean',
-          description: 'Si true, incluye resumen, artefactos y fecha por KI (más tokens). Por defecto false (solo id — título).',
-          default: false,
+          description: 'Opcional (por defecto false). Si true, incluye resumen, artefactos y fecha por KI (más tokens); si false, solo id — título. Solo true cuenta como verdadero.',
         },
         format: {
           type: 'string',
@@ -325,8 +333,7 @@ const TOOLS = [
         },
         full: {
           type: 'boolean',
-          description: 'Si true (por defecto), devuelve el contenido completo. Si false, trunca a 3000 chars por artefacto.',
-          default: true,
+          description: 'Opcional (por defecto true): no hace falta enviarlo. Si true, devuelve el contenido completo; si false, trunca a 3000 chars por artefacto. Conversión estricta: solo true/"true"/1/"1" es verdadero.',
         },
         artifact: {
           type: 'string',
@@ -354,7 +361,6 @@ const TOOLS = [
         limit: {
           type: 'number',
           description: 'Máximo de resultados (por defecto 10).',
-          default: 10,
         },
         format: {
           type: 'string',
@@ -372,7 +378,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Pregunta o tema en lenguaje natural.' },
-        limit: { type: 'number', description: 'Máximo de fragmentos (por defecto 6).', default: 6 },
+        limit: { type: 'number', description: 'Máximo de fragmentos (por defecto 6).'},
         format: {
           type: 'string',
           enum: ['markdown', 'json'],
@@ -402,8 +408,7 @@ const TOOLS = [
         },
         force: {
           type: 'boolean',
-          description: 'Si true, sobrescribe el KI si ya existe',
-          default: false,
+          description: 'Opcional (por defecto false): no hace falta enviarlo. Si true, sobrescribe el KI si ya existe. Conversión estricta: solo true/"true"/1/"1" es verdadero; "false" NO sobrescribe.',
         },
         format: {
           type: 'string',
@@ -471,7 +476,7 @@ const TOOLS = [
   },
   {
     name: 'get_patterns',
-    description: 'Obtiene los patrones de código y preferencias aprendidos del usuario (últimos 50).',
+    description: 'Obtiene los patrones de código y preferencias aprendidos del usuario: primero las reglas obligatorias (siempre) y después los 50 más recientes.',
     inputSchema: { type: 'object', properties: {} },
   },
   // ── Aliases de compatibilidad con el MCP antiguo de CLI-QUE (mismos nombres) ──
@@ -497,6 +502,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         title: { type: 'string' }, summary: { type: 'string' }, content: { type: 'string' },
+        force: { type: 'boolean', description: 'Opcional (por defecto false). Solo true sobrescribe.' },
       },
       required: ['title', 'summary', 'content'],
     },
@@ -542,6 +548,14 @@ function reindexKI(id, { remove = false } = {}) {
 
 async function handleTool(name, args) {
   const asJson = args?.format === 'json';
+  // Validación de tipos y booleanos estrictos (17-sep-2026): un force:"false" en
+  // texto era verdadero y sobrescribía el KI. Ver lib/mcp-args.mjs.
+  const argError = validateToolArgs(name, args);
+  if (argError) {
+    if (asJson) return jsonResult({ error: argError }, true);
+    return { content: [{ type: 'text', text: argError }], isError: true };
+  }
+  args = normalizeToolFlags(name, args);
   switch (name) {
     case 'list_kis': {
       const { query = '', limit = 60, offset = 0, verbose = false } = args;
@@ -679,7 +693,12 @@ async function handleTool(name, args) {
             if (!m) continue;
             const idx = m.index + m[1].length;
             const s = Math.max(0, idx - 80), e = Math.min(rawContent.length, idx + 120);
-            snippet = `…${rawContent.substring(s, e).replace(/\s+/g, ' ').trim()}…`;
+            // Se tapa sobre una ventana más ancha y luego se recorta: si el corte parte la etiqueta
+            // («Clave:») de su valor, el patrón ya no casaría y el valor saldría en claro.
+            const s0 = Math.max(0, s - 120), e0 = Math.min(rawContent.length, e + 160);
+            const wide = safeSnippet(rawContent.substring(s0, e0));
+            const cut = wide.length === e0 - s0 ? wide.substring(s - s0, e - s0) : wide;
+            snippet = `…${cut.replace(/\s+/g, ' ').trim()}…`;
             break;
           }
         }
@@ -741,12 +760,12 @@ async function handleTool(name, args) {
       if (asJson) {
         return jsonResult({
           query, engine,
-          fragments: top.map(c => ({ kiId: c.kiId, title: c.title || '', text: String(c.text || ''), score: c.rrf })),
+          fragments: top.map(c => ({ kiId: c.kiId, title: c.title || '', text: safeSnippet(String(c.text || '')), score: c.rrf })),
         });
       }
       const body = top.length === 0
         ? `No se encontró nada en el Brain para "${query}".`
-        : top.map(c => `**[[${c.kiId}]]** ${c.title || ''}\n> ${String(c.text).replace(/\s+/g, ' ').trim().slice(0, 320)}…`).join('\n\n');
+        : top.map(c => `**[[${c.kiId}]]** ${c.title || ''}\n> ${safeSnippet(String(c.text)).replace(/\s+/g, ' ').trim().slice(0, 320)}…`).join('\n\n');
       return {
         content: [{ type: 'text', text: `# Brain — "${query}" · motor ${engine}\n\nUsa get_ki(id) para leer un KI completo. Cita las fuentes con [[id]].\n\n${body}` }],
       };
@@ -884,11 +903,13 @@ async function handleTool(name, args) {
     case 'get_patterns': {
       const p = loadProfile();
       const patterns = p.learnedPatterns || p.patterns || [];
-      const list = Array.isArray(patterns) ? patterns.slice(-50) : [];
-      const text = list.length === 0
+      // Las reglas obligatorias van siempre; antes solo salían los 50 últimos y se perdían.
+      const { pinned, recent, total } = selectPatterns(patterns, 50);
+      const num = (list) => list.map((pt, i) => `${i + 1}. ${pt}`).join('\n');
+      const text = total === 0
         ? 'No hay patrones aprendidos.'
-        : `# Patrones aprendidos (${list.length} de ${patterns.length})\n\n` +
-          list.map((pt, i) => `${i + 1}. ${typeof pt === 'string' ? pt : JSON.stringify(pt)}`).join('\n');
+        : (pinned.length ? `# Reglas obligatorias (${pinned.length})\n\n${num(pinned)}\n\n` : '') +
+          `# Patrones aprendidos (${recent.length} más recientes de ${total})\n\n${num(recent)}`;
       return { content: [{ type: 'text', text }] };
     }
 
@@ -916,7 +937,7 @@ async function handleRequest(req) {
     send({
       jsonrpc: '2.0', id,
       result: {
-        protocolVersion: '2024-11-05',
+        protocolVersion: negotiateProtocol(params?.protocolVersion),
         capabilities: { tools: {} },
         serverInfo: { name: 'antigravity-ki-store', version: '1.1.0' },
       },
