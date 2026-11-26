@@ -664,12 +664,12 @@ test('resumen: agrupa lo no identificado bajo etiquetas fijas y resiste nombres 
 
 test('resumen: clasifica lecturas y escrituras según las listas exportadas', (t) => {
   const dir = carpetaTemporal(t);
-  assert.deepEqual([...HERRAMIENTAS_LECTURA].sort(), ['abrir_proyecto', 'brain_list', 'brain_read', 'brain_search', 'get_ai_profile', 'get_ki', 'get_patterns', 'list_kis', 'search_brain', 'search_kis']);
+  assert.deepEqual([...HERRAMIENTAS_LECTURA].sort(), ['abrir_proyecto', 'brain_list', 'brain_read', 'brain_search', 'enumerar_fichas', 'get_ai_profile', 'get_ki', 'get_patterns', 'list_kis', 'search_brain', 'search_kis']);
   assert.deepEqual([...HERRAMIENTAS_ESCRITURA].sort(), ['brain_create', 'create_ki', 'registrar', 'update_ki']);
   assert.throws(() => HERRAMIENTAS_LECTURA.push('otra'), TypeError, 'las listas no se pueden alterar desde fuera');
   escribirRegistro(dir, [...HERRAMIENTAS_LECTURA, ...HERRAMIENTAS_ESCRITURA, 'delete_ki', 'herramienta_inventada'].map((herramienta) => linea({ herramienta })));
   const r = resumirLlamadas({ dir, ahora: AHORA });
-  assert.deepEqual([r.total, r.lecturas, r.escrituras], [16, 10, 4]);
+  assert.deepEqual([r.total, r.lecturas, r.escrituras], [17, 11, 4]);
 });
 
 test('resumen: lee lo que escribe apuntarLlamada, también después de rotar', (t) => {

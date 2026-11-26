@@ -140,3 +140,19 @@ test('registro de llamadas: una línea por llamada con cliente, herramienta y re
   assert.deepEqual([busca.cliente, busca.version, busca.ok, busca.detalle], ['claude-code', '9.9', true, 'cola de tareas']);
   assert.equal(lineas.find((l) => l.herramienta === 'get_ki').ok, false);
 });
+
+test('enumerar_fichas: lista por hub todas las fichas que mencionan el término', (t) => {
+  const a = almacen(t);
+  const s = servidor(a, [
+    saludo({ name: 'claude-code', version: '9' }),
+    llamada(1, 'enumerar_fichas', { terminos: ['cola de tareas'] }),
+    llamada(2, 'enumerar_fichas', { terminos: ['no-aparece-en-ninguna'] }),
+    llamada(3, 'enumerar_fichas', { terminos: [] }),
+    llamada(4, 'enumerar_fichas', { terminos: ['reintentos'], format: 'json' }),
+  ]);
+  assert.match(s.texto(1), /^# «cola de tareas»: 1 ficha\(s\) en 1 hub\(s\)/);
+  assert.match(s.texto(1), /- \[\[demo-ficha-larga\]\] Ficha larga · cuerpo ×\d+/);
+  assert.match(s.texto(2), /Ninguna ficha del Brain menciona/);
+  assert.match(s.texto(3), /indica al menos un término/);
+  assert.equal(JSON.parse(s.texto(4)).total, 1);
+});

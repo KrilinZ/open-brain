@@ -23,6 +23,7 @@ import { searchHybrid } from '../lib/rag/hybrid.mjs';
 import { HERRAMIENTAS_NORMA, INSTRUCCIONES, manejarAbrirProyecto, manejarRegistrar, evaluarTitulo, hubsDelAlmacen } from '../lib/norma/herramientas.mjs';
 import { evaluarActualizacion, respaldarArtefacto, apuntarLlamada } from '../lib/norma/guardas.mjs';
 import { dirNorma } from '../lib/norma/config.mjs';
+import { enumerar, formatearEnumeracion, HERRAMIENTA_ENUMERAR } from '../lib/rag/enumerar.mjs';
 
 // Los resultados de BÚSQUEDA nunca enseñan credenciales (22-nov-2026): un extracto sale en
 // cualquier consulta que roce el KI, también en las que no buscaban la clave. Quien la
@@ -304,6 +305,7 @@ function createOrUpdateKI({ titulo, resumen, contenido, force = false }) {
 const TOOLS = [
   // La norma: abrir_proyecto (leer al empezar) y registrar (escribir al terminar). Van primero.
   ...HERRAMIENTAS_NORMA,
+  HERRAMIENTA_ENUMERAR,
   {
     name: 'list_kis',
     description: 'Índice COMPACTO de Knowledge Items (id — título), paginado. Por defecto devuelve solo id+título (sin resumen ni contenido) para no saturar el contexto: el almacén tiene cientos de KIs. Para encontrar un KI concreto prefiere search_kis; usa list_kis solo para navegar/paginar el índice o filtrar por texto en id/título/resumen.',
@@ -759,6 +761,16 @@ async function handleTool(name, args) {
       return {
         content: [{ type: 'text', text: `# Brain — "${query}" · motor ${engine}\n\nUsa get_ki(id) para leer un KI completo. Cita las fuentes con [[id]].\n\n${body}` }],
       };
+    }
+
+    case 'enumerar_fichas': {
+      // Preguntas de lista: todas las fichas que mencionan el término, por hub. Usa las mismas
+      // cachés de texto normalizado que search_kis (el almacén entero ya está en memoria).
+      const terminos = Array.isArray(args.terminos) ? args.terminos : (typeof args.terminos === 'string' ? [args.terminos] : []);
+      const r = enumerar({ terminos, fichas: listKIs(), textoDe: (kiId) => readAllArtifactNorm(kiId).norm, hub: args.hub });
+      if (asJson) return jsonResult(r);
+      const limite = Math.max(1, Number(args.limite) || (args.hub ? 40 : 10));
+      return { content: [{ type: 'text', text: formatearEnumeracion(r, { limitePorHub: limite }) }] };
     }
 
     case 'abrir_proyecto': {
