@@ -19,6 +19,10 @@ import * as kiStore from '../lib/ki-store.mjs';
 import { validateToolArgs, normalizeToolFlags } from '../lib/mcp-args.mjs';
 import { negotiateProtocol, selectPatterns } from '../lib/mcp-protocol.mjs';
 import { redactCredentials } from '../lib/rag/sensitivity.mjs';
+import { searchHybrid } from '../lib/rag/hybrid.mjs';
+import { HERRAMIENTAS_NORMA, INSTRUCCIONES, manejarAbrirProyecto, manejarRegistrar, evaluarTitulo, hubsDelAlmacen } from '../lib/norma/herramientas.mjs';
+import { evaluarActualizacion, respaldarArtefacto, apuntarLlamada } from '../lib/norma/guardas.mjs';
+import { dirNorma } from '../lib/norma/config.mjs';
 
 // Los resultados de BÚSQUEDA nunca enseñan credenciales (22-nov-2026): un extracto sale en
 // cualquier consulta que roce el KI, también en las que no buscaban la clave. Quien la
@@ -29,6 +33,13 @@ const safeSnippet = (s) => redactCredentials(s).replaceAll('‹redactado›', '�
 // Se puede sobreescribir con la variable de entorno OPENBRAIN_KI_DIR.
 const AG_KNOWLEDGE = process.env.OPENBRAIN_KI_DIR
   || path.join(os.homedir(), '.openbrain', 'knowledge');
+
+// Papelera junto al almacén: copia del cuerpo anterior antes de cada sobrescritura (26-nov-2026).
+const DIR_PAPELERA = path.join(path.dirname(AG_KNOWLEDGE), '_papelera');
+
+// Quién llama (clientInfo de initialize). Los frenos de escritura solo se aplican a clientes
+// identificados —los LLM lo mandan—; las apps propias que no se identifican siguen como antes.
+let CLIENTE = { nombre: '', version: '' };
 
 // Perfil de IA (migrado de CLI-QUE): instrucciones, estilo y patrones aprendidos.
 // Lee de ~/.openbrain primero (canónico), con fallback a ~/.clique (origen antiguo).
@@ -279,6 +290,7 @@ function createOrUpdateKI({ titulo, resumen, contenido, force = false }) {
     const destino = existentes.includes('context.md') ? 'context.md'
                   : existentes.includes('content.md') ? 'content.md'
                   : 'context.md';
+    if (exists) respaldarArtefacto({ kiId: id, nombre: destino, contenido: safeReadText(path.join(artifactsDir, destino)) || '' }, { dirPapelera: DIR_PAPELERA });
     fs.writeFileSync(path.join(artifactsDir, destino), contenido, 'utf-8');
   }
   return { id, created: !exists, updated: exists };
@@ -290,6 +302,8 @@ function createOrUpdateKI({ titulo, resumen, contenido, force = false }) {
 // «default» en campo obligatorio y rechazan la llamada si no se envía. Los valores por
 // defecto viven en los handlers y en lib/mcp-args.mjs; la descripción los documenta.
 const TOOLS = [
+  // La norma: abrir_proyecto (leer al empezar) y registrar (escribir al terminar). Van primero.
+  ...HERRAMIENTAS_NORMA,
   {
     name: 'list_kis',
     description: 'Índice COMPACTO de Knowledge Items (id — título), paginado. Por defecto devuelve solo id+título (sin resumen ni contenido) para no saturar el contexto: el almacén tiene cientos de KIs. Para encontrar un KI concreto prefiere search_kis; usa list_kis solo para navegar/paginar el índice o filtrar por texto en id/título/resumen.',
@@ -390,7 +404,7 @@ const TOOLS = [
   },
   {
     name: 'create_ki',
-    description: 'Crea un nuevo Knowledge Item en el almacén de Antigravity Brain. Si ya existe un KI con el mismo título, falla a menos que force=true.',
+    description: 'Crea un nuevo Knowledge Item (ficha) en el Brain. El título debe empezar por su hub entre corchetes ([ref], [simon], el del proyecto…). Si ya existe un KI con el mismo título, falla a menos que force=true. Para dejar constancia de una tarea no crees una ficha: usa registrar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -410,6 +424,10 @@ const TOOLS = [
           type: 'boolean',
           description: 'Opcional (por defecto false): no hace falta enviarlo. Si true, sobrescribe el KI si ya existe. Conversión estricta: solo true/"true"/1/"1" es verdadero; "false" NO sobrescribe.',
         },
+        sin_hub: {
+          type: 'boolean',
+          description: 'Opcional (por defecto false). Solo true permite crear la ficha sin hub en el título.',
+        },
         format: {
           type: 'string',
           enum: ['markdown', 'json'],
@@ -421,7 +439,7 @@ const TOOLS = [
   },
   {
     name: 'update_ki',
-    description: 'Actualiza el contenido de un KI existente. Actualiza metadata (título/resumen) y/o context.md.',
+    description: 'Actualiza un KI existente: título y resumen, y/o SUSTITUYE ENTERO su cuerpo (context.md). Para AÑADIR información usa registrar, que no sobrescribe. Si el texto nuevo es mucho más corto que el actual se rechaza salvo reemplazar=true. Siempre queda copia del cuerpo anterior.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -439,7 +457,11 @@ const TOOLS = [
         },
         contenido: {
           type: 'string',
-          description: 'Nuevo contenido para context.md (opcional)',
+          description: 'Nuevo contenido COMPLETO para context.md (opcional). Sustituye al actual.',
+        },
+        reemplazar: {
+          type: 'boolean',
+          description: 'Opcional (por defecto false). Solo true permite sustituir el cuerpo por un texto mucho más corto.',
         },
         format: {
           type: 'string',
@@ -514,21 +536,6 @@ const TOOLS = [
 function shortDate(iso) {
   if (!iso) return '?';
   return String(iso).substring(0, 10);
-}
-
-// Reciprocal Rank Fusion para combinar léxico + vectorial.
-function rrf(lists, k0 = 60) {
-  const m = new Map();
-  for (const list of lists) {
-    list.forEach((it, rank) => {
-      const sig = it.kiId + '|' + String(it.text || '').slice(0, 80);
-      const cur = m.get(sig) || { kiId: it.kiId, title: it.title, text: it.text, rrf: 0 };
-      cur.rrf += 1 / (k0 + rank + 1);
-      if (!cur.title && it.title) cur.title = it.title;
-      m.set(sig, cur);
-    });
-  }
-  return [...m.values()].sort((a, b) => b.rrf - a.rrf);
 }
 
 // Respuesta JSON estructurada (para clientes programáticos como CLI-QUE).
@@ -736,27 +743,10 @@ async function handleTool(name, args) {
         if (asJson) return jsonResult({ error: 'Falta el parámetro query' }, true);
         return { content: [{ type: 'text', text: 'Falta el parámetro query' }], isError: true };
       }
-      const lex = ragRetriever.retrieve(query, { topChunks: 8, maxPerKI: 3 });
-      const vecReady = vectorIndex.status().ready;
-      let fused;
-      if (vecReady) {
-        let vec = [];
-        try { vec = await vectorIndex.search({ query, k: 8 }); } catch { /* fallback léxico */ }
-        const titleMap = new Map(listKIs().map(k => [k.id, k.titulo]));
-        const vecT = vec.map(v => ({ ...v, title: titleMap.get(v.kiId) || v.kiId }));
-        fused = rrf([lex, vecT]);
-      } else {
-        fused = lex.map((c, i) => ({ ...c, rrf: 1 / (60 + i + 1) }));
-      }
-      const per = {}, top = [];
-      const lim = Math.max(1, Number(limit) || 6);
-      for (const c of fused) {
-        per[c.kiId] = per[c.kiId] || 0;
-        if (per[c.kiId] >= 2) continue;
-        per[c.kiId]++; top.push(c);
-        if (top.length >= lim) break;
-      }
-      const engine = vecReady ? 'híbrido (semántico + léxico)' : 'léxico';
+      // Una sola implementación de la fusión léxico + vectorial (lib/rag/hybrid.mjs): la comparten
+      // el servidor, el daemon, el hook de titulares y el evaluador. Paridad comprobada el
+      // 22-nov-2026 con 174 consultas sobre el almacén real, antes de retirar la copia de aquí.
+      const { engine, fragments: top } = await searchHybrid(query, { limit });
       if (asJson) {
         return jsonResult({
           query, engine,
@@ -771,6 +761,30 @@ async function handleTool(name, args) {
       };
     }
 
+    case 'abrir_proyecto': {
+      const r = manejarAbrirProyecto(args, { dirKIs: AG_KNOWLEDGE });
+      if (!r.ok) {
+        if (asJson) return jsonResult({ error: r.error }, true);
+        return { content: [{ type: 'text', text: r.error }], isError: true };
+      }
+      if (asJson) return jsonResult({ ok: true, texto: r.texto, ...r.datos });
+      return { content: [{ type: 'text', text: r.texto }] };
+    }
+
+    case 'registrar': {
+      const r = manejarRegistrar(args, {
+        dirKIs: AG_KNOWLEDGE,
+        // Misma invalidación que create/update: cachés de texto de este proceso + índice vectorial.
+        reindexar: (kiId) => { _contentCache.delete(kiId); _normCache.delete(kiId); kiStore.invalidateExternalWrite(); reindexKI(kiId); },
+      });
+      if (!r.ok) {
+        if (asJson) return jsonResult({ error: r.error }, true);
+        return { content: [{ type: 'text', text: r.error }], isError: true };
+      }
+      if (asJson) return jsonResult({ ok: true, texto: r.texto, ...r.datos });
+      return { content: [{ type: 'text', text: r.texto }] };
+    }
+
     case 'create_ki': {
       const { titulo, resumen, contenido, force = false } = args;
       if (!titulo || !resumen || !contenido) {
@@ -779,6 +793,11 @@ async function handleTool(name, args) {
           content: [{ type: 'text', text: 'Faltan parámetros obligatorios: titulo, resumen, contenido' }],
           isError: true,
         };
+      }
+      const hubOk = evaluarTitulo({ titulo, hubs: hubsDelAlmacen(AG_KNOWLEDGE), cliente: CLIENTE.nombre, sinHub: args.sin_hub });
+      if (!hubOk.permitir) {
+        if (asJson) return jsonResult({ ok: false, error: 'sin_hub', motivo: hubOk.motivo }, true);
+        return { content: [{ type: 'text', text: `create_ki: no se ha creado nada. ${hubOk.motivo}` }], isError: true };
       }
       try {
         const result = createOrUpdateKI({ titulo, resumen, contenido, force });
@@ -818,6 +837,28 @@ async function handleTool(name, args) {
         return { content: [{ type: 'text', text: `KI no encontrado: "${id}"` }], isError: true };
       }
       try {
+        // Cuerpo que ya tiene el KI (context.md, o content.md en los antiguos): escribir siempre en
+        // context.md dejaba un segundo cuerpo divergente y la edición parecía perderse.
+        const artDir = path.join(kiDir, 'artifacts');
+        let existing = [];
+        try { existing = fs.readdirSync(artDir); } catch { /* sin artefactos todavía */ }
+        const target = existing.includes('context.md') ? 'context.md'
+                     : existing.includes('content.md') ? 'content.md'
+                     : 'context.md';
+        // undefined = "no tocar el contenido"; "" = vaciarlo explícitamente
+        // (el editor del Brain en CLI-QUE envía "" al borrar el texto).
+        const tocaCuerpo = contenido !== undefined && contenido !== null;
+        const previo = tocaCuerpo ? (safeReadText(path.join(artDir, target)) || '') : '';
+        if (tocaCuerpo) {
+          // Freno (26-nov-2026): update_ki sustituye el cuerpo entero y ya ha destruido fichas. Se
+          // evalúa ANTES de escribir nada, para que un rechazo no deje el título a medio cambiar.
+          const freno = evaluarActualizacion({ actual: previo, nuevo: contenido, reemplazar: args.reemplazar, cliente: CLIENTE.nombre });
+          if (!freno.permitir) {
+            if (asJson) return jsonResult({ ok: false, error: 'freno_update_ki', motivo: freno.motivo }, true);
+            return { content: [{ type: 'text', text: `update_ki: no se ha modificado nada. ${freno.motivo}` }], isError: true };
+          }
+        }
+
         const metaPath = path.join(kiDir, 'metadata.json');
         const meta = safeReadJson(metaPath) || {};
         const updated = {
@@ -828,19 +869,9 @@ async function handleTool(name, args) {
         if (resumen) updated.summary = resumen;
         fs.writeFileSync(metaPath, JSON.stringify(updated, null, 2));
 
-        // undefined = "no tocar el contenido"; "" = vaciarlo explícitamente
-        // (el editor del Brain en CLI-QUE envía "" al borrar el texto).
-        if (contenido !== undefined && contenido !== null) {
-          const artDir = path.join(kiDir, 'artifacts');
+        if (tocaCuerpo) {
           fs.mkdirSync(artDir, { recursive: true });
-          // Escribe SOBRE el cuerpo que ya tiene el KI. Escribir siempre en
-          // context.md dejaba un segundo cuerpo divergente en los KIs antiguos,
-          // cuyo artefacto principal es content.md, y la edición parecía perderse.
-          let existing = [];
-          try { existing = fs.readdirSync(artDir); } catch { /* dir recién creado */ }
-          const target = existing.includes('context.md') ? 'context.md'
-                       : existing.includes('content.md') ? 'content.md'
-                       : 'context.md';
+          respaldarArtefacto({ kiId: id, nombre: target, contenido: previo }, { dirPapelera: DIR_PAPELERA });
           fs.writeFileSync(path.join(artDir, target), contenido, 'utf-8');
         }
 
@@ -934,12 +965,20 @@ async function handleRequest(req) {
   const { id, method, params } = req;
 
   if (method === 'initialize') {
+    const ci = params?.clientInfo;
+    CLIENTE = {
+      nombre: typeof ci?.name === 'string' ? ci.name.slice(0, 80) : '',
+      version: typeof ci?.version === 'string' ? ci.version.slice(0, 40) : '',
+    };
     send({
       jsonrpc: '2.0', id,
       result: {
         protocolVersion: negotiateProtocol(params?.protocolVersion),
         capabilities: { tools: {} },
-        serverInfo: { name: 'antigravity-ki-store', version: '1.1.0' },
+        serverInfo: { name: 'antigravity-ki-store', version: '1.2.0' },
+        // La norma viaja con el servidor: Claude Code la carga al empezar cada sesión aunque
+        // las herramientas estén diferidas (tope 4.096 caracteres; el texto mide ~1.100).
+        instructions: INSTRUCCIONES,
       },
     });
     return;
@@ -957,8 +996,11 @@ async function handleRequest(req) {
 
   if (method === 'tools/call') {
     const { name, arguments: args } = params;
+    const t0 = Date.now();
+    let ok = false;
     try {
       const result = await handleTool(name, args || {});
+      ok = !result?.isError;
       send({ jsonrpc: '2.0', id, result });
     } catch (err) {
       send({
@@ -969,6 +1011,13 @@ async function handleRequest(req) {
         },
       });
     }
+    // Registro local de llamadas (~/.openbrain/norma/mcp-llamadas.jsonl): quién usa el Brain y
+    // para qué. Se queda en esta máquina, rota a los 5 MB y nunca puede tumbar la respuesta.
+    const a = args || {};
+    apuntarLlamada({
+      cliente: CLIENTE.nombre, version: CLIENTE.version, herramienta: name, ms: Date.now() - t0, ok,
+      detalle: a.query ?? a.id ?? a.ki_id ?? a.proyecto ?? a.titulo ?? a.title ?? a.carpeta ?? '',
+    }, { dir: dirNorma() });
     return;
   }
 
