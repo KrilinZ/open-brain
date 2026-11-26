@@ -17,8 +17,9 @@ de que el modelo se acuerde. Lo imponen el servidor MCP y los hooks de Claude Co
 | CLI de reserva | `scripts/brain-cli.mjs` | `abrir`, `buscar`, `leer`, `registrar` sin MCP; los candados la aceptan igual |
 | Medición | `scripts/brain-adherencia.mjs` | % de sesiones que leen antes de editar y que registran, sobre las transcripciones |
 
-Los frenos de escritura solo se aplican a clientes que se identifican en `initialize` (los LLM);
-una app propia que llama sin `clientInfo` funciona como antes.
+Los frenos de escritura solo se aplican a los clientes LLM conocidos (Claude, Cursor, Antigravity…,
+ver `clienteConFrenos`). Una app propia que llama sin `clientInfo` o con el nombre genérico del SDK
+(«mcp») funciona como antes.
 
 ## Hooks
 

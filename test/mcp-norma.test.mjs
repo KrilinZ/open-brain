@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { INSTRUCCIONES, HERRAMIENTAS_NORMA, evaluarTitulo, hubsDelAlmacen } from '../lib/norma/herramientas.mjs';
+import { INSTRUCCIONES, HERRAMIENTAS_NORMA, evaluarTitulo, hubsDelAlmacen, clienteConFrenos } from '../lib/norma/herramientas.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/mcp-ki-server.mjs', import.meta.url));
 const LARGO = '# Ficha larga\n\n' + 'El panel de ejemplo usa una cola de tareas con reintentos. '.repeat(40);
@@ -155,4 +155,18 @@ test('enumerar_fichas: lista por hub todas las fichas que mencionan el término'
   assert.match(s.texto(2), /Ninguna ficha del Brain menciona/);
   assert.match(s.texto(3), /indica al menos un término/);
   assert.equal(JSON.parse(s.texto(4)).total, 1);
+});
+
+test('los frenos son para clientes LLM: una app con el nombre genérico del SDK escribe como siempre', (t) => {
+  assert.equal(clienteConFrenos('claude-code'), 'claude-code');
+  assert.equal(clienteConFrenos('Claude Desktop'), 'Claude Desktop');
+  for (const n of ['mcp', 'mcp-client', '', undefined, null, 42, 'mi-app-propia']) assert.equal(clienteConFrenos(n), '', String(n));
+  const a = almacen(t);
+  const s = servidor(a, [
+    saludo({ name: 'mcp', version: '0.1.0' }),
+    llamada(1, 'create_ki', { titulo: '[etiqueta-propia] Creada por la app', resumen: 'r', contenido: 'c' }),
+    llamada(2, 'update_ki', { id: 'demo-ficha-larga', contenido: '' }),
+  ]);
+  assert.ok(!s.error(1), 'create_ki sin hub válido pasa');
+  assert.ok(!s.error(2), 'vaciar una ficha desde su editor pasa');
 });

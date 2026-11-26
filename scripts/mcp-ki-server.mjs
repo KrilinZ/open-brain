@@ -20,7 +20,7 @@ import { validateToolArgs, normalizeToolFlags } from '../lib/mcp-args.mjs';
 import { negotiateProtocol, selectPatterns } from '../lib/mcp-protocol.mjs';
 import { redactCredentials } from '../lib/rag/sensitivity.mjs';
 import { searchHybrid } from '../lib/rag/hybrid.mjs';
-import { HERRAMIENTAS_NORMA, INSTRUCCIONES, manejarAbrirProyecto, manejarRegistrar, evaluarTitulo, hubsDelAlmacen } from '../lib/norma/herramientas.mjs';
+import { HERRAMIENTAS_NORMA, INSTRUCCIONES, manejarAbrirProyecto, manejarRegistrar, evaluarTitulo, hubsDelAlmacen, clienteConFrenos } from '../lib/norma/herramientas.mjs';
 import { evaluarActualizacion, respaldarArtefacto, apuntarLlamada } from '../lib/norma/guardas.mjs';
 import { dirNorma } from '../lib/norma/config.mjs';
 import { enumerar, formatearEnumeracion, HERRAMIENTA_ENUMERAR } from '../lib/rag/enumerar.mjs';
@@ -38,8 +38,8 @@ const AG_KNOWLEDGE = process.env.OPENBRAIN_KI_DIR
 // Papelera junto al almacén: copia del cuerpo anterior antes de cada sobrescritura (26-nov-2026).
 const DIR_PAPELERA = path.join(path.dirname(AG_KNOWLEDGE), '_papelera');
 
-// Quién llama (clientInfo de initialize). Los frenos de escritura solo se aplican a clientes
-// identificados —los LLM lo mandan—; las apps propias que no se identifican siguen como antes.
+// Quién llama (clientInfo de initialize). Los frenos de escritura solo se aplican a los clientes
+// LLM conocidos (clienteConFrenos); una app propia con el nombre genérico del SDK sigue como antes.
 let CLIENTE = { nombre: '', version: '' };
 
 // Perfil de IA (migrado de CLI-QUE): instrucciones, estilo y patrones aprendidos.
@@ -806,7 +806,7 @@ async function handleTool(name, args) {
           isError: true,
         };
       }
-      const hubOk = evaluarTitulo({ titulo, hubs: hubsDelAlmacen(AG_KNOWLEDGE), cliente: CLIENTE.nombre, sinHub: args.sin_hub });
+      const hubOk = evaluarTitulo({ titulo, hubs: hubsDelAlmacen(AG_KNOWLEDGE), cliente: clienteConFrenos(CLIENTE.nombre), sinHub: args.sin_hub });
       if (!hubOk.permitir) {
         if (asJson) return jsonResult({ ok: false, error: 'sin_hub', motivo: hubOk.motivo }, true);
         return { content: [{ type: 'text', text: `create_ki: no se ha creado nada. ${hubOk.motivo}` }], isError: true };
@@ -864,7 +864,7 @@ async function handleTool(name, args) {
         if (tocaCuerpo) {
           // Freno (26-nov-2026): update_ki sustituye el cuerpo entero y ya ha destruido fichas. Se
           // evalúa ANTES de escribir nada, para que un rechazo no deje el título a medio cambiar.
-          const freno = evaluarActualizacion({ actual: previo, nuevo: contenido, reemplazar: args.reemplazar, cliente: CLIENTE.nombre });
+          const freno = evaluarActualizacion({ actual: previo, nuevo: contenido, reemplazar: args.reemplazar, cliente: clienteConFrenos(CLIENTE.nombre) });
           if (!freno.permitir) {
             if (asJson) return jsonResult({ ok: false, error: 'freno_update_ki', motivo: freno.motivo }, true);
             return { content: [{ type: 'text', text: `update_ki: no se ha modificado nada. ${freno.motivo}` }], isError: true };
