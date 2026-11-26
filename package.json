@@ -15,6 +15,7 @@
     "hub-index-lint": "node scripts/hub-index-lint.mjs",
     "hub-index-gen": "node scripts/hub-index-gen.mjs",
     "norma:adherencia": "node scripts/brain-adherencia.mjs",
+    "eval:rag": "node scripts/rag-eval.mjs",
     "brain": "node scripts/brain-cli.mjs",
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -b",

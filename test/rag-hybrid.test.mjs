@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  rrf, searchHybrid, rankKIs, titularesDe,
+  rrf, searchHybrid, rankKIs, titularesDe, ponderarNavegacion, RE_NAVEGACION,
   MOTOR_HIBRIDO, MOTOR_LEXICO, MOTIVO_ACUERDO, MOTIVO_SEMANTICO,
 } from '../lib/rag/hybrid.mjs';
 
@@ -558,4 +558,28 @@ test('titularesDe: minAcuerdo pone suelo de coseno también al acuerdo', () => {
   assert.deepEqual(titularesDe(fragmentos, { exigirAcuerdo: true, minAcuerdo: 0.88 }).map((x) => x.kiId), ['fuerte', 'justo']);
   assert.deepEqual(titularesDe(fragmentos, { minAcuerdo: 0.88, minVecScore: 0.93 }).map((x) => x.kiId), ['fuerte', 'justo', 'solo-semantico']);
   assert.deepEqual(titularesDe(fragmentos, { exigirAcuerdo: true, minAcuerdo: 'x' }).map((x) => x.kiId), ['fuerte', 'justo', 'flojo'], 'un suelo que no es número no filtra');
+});
+
+test('fichas de navegación: índices y volcados de sesión pesan la mitad, salvo que se pida un índice', () => {
+  for (const id of ['indice-hub-demo', 'tienda-indice-maestro', 'índice-de-guías-2026', 'sesiones-panel']) assert.ok(RE_NAVEGACION.test(id), id);
+  for (const id of ['demo-ficha', 'indicadores-de-negocio', 'bitacora-panel', 'mis-sesiones-de-estudio']) assert.ok(!RE_NAVEGACION.test(id), id);
+  const fused = [{ kiId: 'indice-hub-demo', rrf: 0.0328 }, { kiId: 'demo-ficha', rrf: 0.03 }, { kiId: 'demo-otra', rrf: 0.0164 }, { kiId: 'sesiones-panel', rrf: 0.016 }];
+  assert.deepEqual(ponderarNavegacion(fused, 'cómo se despliega el panel').map((c) => c.kiId), ['demo-ficha', 'indice-hub-demo', 'demo-otra', 'sesiones-panel'], 'a igualdad de peso se conserva el orden');
+  assert.equal(ponderarNavegacion(fused, 'cómo se despliega el panel')[1].rrf, 0.0164);
+  assert.deepEqual(ponderarNavegacion(fused, '¿dónde está el índice del hub demo?').map((c) => c.kiId), fused.map((c) => c.kiId), 'si se pide el índice no se rebaja');
+  assert.deepEqual(ponderarNavegacion(fused, 'x', 1), fused);
+  assert.deepEqual(ponderarNavegacion(fused, 'x', 'no-numero'), fused);
+  assert.equal(fused[0].rrf, 0.0328, 'no modifica la lista que recibe');
+});
+
+test('searchHybrid aplica el medio peso a la navegación por defecto y pesoNavegacion: 1 lo desactiva', async () => {
+  const f = (kiId, text) => ({ kiId, title: kiId, text, score: 1 });
+  const deps = {
+    retriever: { retrieve: () => [f('indice-hub-demo', 'a'), f('demo-ficha', 'b')] },
+    vectorIndex: { status: () => ({ ready: true }), search: async () => [f('indice-hub-demo', 'a'), f('demo-ficha', 'b')] },
+    kiStore: { listKIs: () => [] },
+  };
+  assert.deepEqual((await searchHybrid('despliegue del panel', { deps })).fragments.map((x) => x.kiId), ['demo-ficha', 'indice-hub-demo']);
+  assert.deepEqual((await searchHybrid('despliegue del panel', { deps, pesoNavegacion: 1 })).fragments.map((x) => x.kiId), ['indice-hub-demo', 'demo-ficha']);
+  assert.deepEqual((await searchHybrid('índice del hub demo', { deps })).fragments.map((x) => x.kiId), ['indice-hub-demo', 'demo-ficha']);
 });
