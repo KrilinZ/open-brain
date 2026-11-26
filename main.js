@@ -37,6 +37,9 @@ function debugLog(msg) {
   console.log(line.trim());
   try {
     if (!fs.existsSync(AG_BASE)) fs.mkdirSync(AG_BASE, { recursive: true });
+    // Rotación (26-nov-2026): el registro crecía sin tope (iba por 4,7 MB). Al pasar de 2 MB
+    // se guarda como .1 (pisando la anterior) y se empieza uno nuevo.
+    try { if (fs.statSync(DEBUG_LOG).size > 2 * 1024 * 1024) fs.renameSync(DEBUG_LOG, DEBUG_LOG + '.1'); } catch { /* todavía no existe */ }
     fs.appendFileSync(DEBUG_LOG, line);
   } catch (e) {}
 }
