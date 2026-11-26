@@ -33,7 +33,7 @@ function entorno(t, { interruptor = 'candado', extra = {} } = {}) {
   const hook = (evento, entrada, args = []) => {
     const r = spawnSync(process.execPath, [HOOK, evento, ...args], {
       input: typeof entrada === 'string' ? entrada : JSON.stringify(entrada), encoding: 'utf8', timeout: 20000,
-      env: { ...process.env, HOME: home, OPENBRAIN_KI_DIR: kdir, OPENBRAIN_NO_DAEMON: '1', OPENBRAIN_NORMA: '', OPENBRAIN_NORMA_FILE: '', OPENBRAIN_NORMA_DIR: '' },
+      env: { ...process.env, HOME: home, OPENBRAIN_KI_DIR: kdir, OPENBRAIN_NO_DAEMON: '1', OPENBRAIN_NORMA: '', OPENBRAIN_NORMA_FILE: '', OPENBRAIN_NORMA_DIR: '', OPENBRAIN_NORMA_SIN_MANTENIMIENTO: '1' },
     });
     let json = null; try { json = JSON.parse(r.stdout); } catch { /* texto plano o vacío */ }
     return { codigo: r.status, salida: r.stdout, json, err: r.stderr };
@@ -253,4 +253,18 @@ test('consultaDe, avisos del sistema, titulares y respuestas de error', () => {
   assert.equal(candadoDesde({ despliegue: [{ desde: '2026-11-26', modo: 'aviso', ambito: 'todo' }, { desde: '2026-12-02', modo: 'candado', ambito: 'todo' }, { desde: '2026-11-28', modo: 'candado', ambito: ['x'] }] }, 'x', '2026-11-26'), '2026-11-28');
   assert.equal(candadoDesde({ despliegue: [{ desde: '2026-12-02', modo: 'candado', ambito: 'todo' }] }, null, '2026-12-05'), null);
   assert.equal(listaDeFicheros(['/a/b/c.js', '/x/y.md', '/1/2/3.txt', '/q/w/e.css', '/r/t/y.html']), 'x/y.md, 2/3.txt, w/e.css, t/y.html y 1 más');
+});
+
+test('mantenimiento: toca cuando hace más de 20 h, y marcarlo evita lanzarlo dos veces', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ob-mant-'));
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); delete process.env.OPENBRAIN_NORMA_DIR; });
+  process.env.OPENBRAIN_NORMA_DIR = dir;
+  const { tocaMantenimiento, marcarLanzado } = await import('../scripts/norma/mantenimiento.mjs');
+  const ahora = Date.parse('2026-11-26T09:00:00Z');
+  assert.equal(tocaMantenimiento(ahora), true, 'sin marca, toca');
+  marcarLanzado(ahora);
+  assert.equal(tocaMantenimiento(ahora + 3600000), false, 'una hora después no');
+  assert.equal(tocaMantenimiento(ahora + 21 * 3600000), true, 'al día siguiente sí');
+  fs.writeFileSync(path.join(dir, 'mantenimiento.json'), 'no es json');
+  assert.equal(tocaMantenimiento(ahora), true, 'una marca rota no lo impide');
 });

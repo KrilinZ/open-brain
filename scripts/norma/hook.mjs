@@ -73,6 +73,15 @@ const EVENTOS = {
     if (c.modo === 'off' || !c.sid) return;
     c.estMod.actualizarEstado(c.sid, (s) => { s.cwd = e.cwd || s.cwd; if (c.proyectoId) s.proyecto = c.proyectoId; }, { base: { cwd: e.cwd || null } });
     if (Math.random() < 0.05) c.estMod.limpiarAntiguos();
+    // Mantenimiento diario (índices de hub) y semanal (informe de salud): como proceso aparte y
+    // como mucho una vez cada 20 h. Sin servicios del sistema: corre los días que se trabaja.
+    try {
+      const mant = await import(new URL('./mantenimiento.mjs', import.meta.url));
+      if (process.env.OPENBRAIN_NORMA_SIN_MANTENIMIENTO !== '1' && mant.tocaMantenimiento()) {
+        mant.marcarLanzado();
+        spawn(process.execPath, [fileURLToPath(new URL('./mantenimiento.mjs', import.meta.url))], { detached: true, stdio: 'ignore', env: process.env }).unref();
+      }
+    } catch { /* el mantenimiento nunca estorba al arranque */ }
     const candados = await lib('candados');
     if (!c.ficha.conocido) { emitir(candados.textoInicioDesconocido()); return; }
     const { abrirProyecto } = await lib('proyecto');
