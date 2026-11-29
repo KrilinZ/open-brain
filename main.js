@@ -12,7 +12,7 @@ import * as docParse from './lib/ingest/doc-parse.mjs';
 import * as path from 'path';
 import * as fs from 'fs';
 import { fileURLToPath } from 'url';
-import { execSync, exec } from 'child_process';
+import { execSync, exec, execFile } from 'child_process';
 import { promisify } from 'util';
 
 // Lock the app identity immediately
@@ -2697,7 +2697,9 @@ function runKiDaemon() {
       return;
     }
     kiDaemonRunning = true;
-    exec(`node "${scriptPath}"`, { timeout: 4 * 60 * 1000 }, (error, stdout) => {
+    // Con el propio binario de la app en modo Node (29-nov-2026): «node» no está en el PATH de una
+    // app lanzada desde el Dock y, aunque estuviera, no sabe leer un script de dentro del asar.
+    execFile(process.execPath, [scriptPath], { timeout: 4 * 60 * 1000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }, (error, stdout) => {
       kiDaemonRunning = false;
       if (error) {
         kiDaemonFailCount++;
