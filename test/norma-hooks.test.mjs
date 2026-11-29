@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  decidirAntes, decidirParar, consultaDe, esAvisoDelSistema, esTareaProgramada, formatearTitulares,
+  decidirAntes, decidirParar, lecturaVigente, quedaSinRegistrarAlCerrar, textoDenegacion, consultaDe, esAvisoDelSistema, esTareaProgramada, formatearTitulares,
   respuestaEsError, candadoDesde, listaDeFicheros,
 } from '../lib/norma/candados.mjs';
 
@@ -187,6 +187,64 @@ test('fin y red de seguridad: una sesión que se cierra sin registrar deja una e
   assert.equal(fs.readFileSync(path.join(e.kdir, 'bitacora-panel-ejemplo', 'artifacts', mes), 'utf8'), texto, 'no se repite');
 });
 
+test('candado de lectura: una consulta caducada vuelve a cerrar el candado', (t) => {
+  const e = entorno(t, { extra: { lectura: { caducaHoras: 4 } } });
+  e.hook('despues', brain(e, 'search_brain', { query: 'panel' }));
+  assert.equal(e.hook('antes', editar(e)).salida, '', 'recién consultado: pasa');
+  e.tocarEstado('s1', { ultimaLectura: new Date(Date.now() - 5 * 3600000).toISOString() });
+  const r = e.hook('antes', editar(e));
+  assert.equal(r.json.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(r.json.hookSpecificOutput.permissionDecisionReason, /hace más de 4 h que no consulta el Brain/);
+  e.hook('despues', brain(e, 'abrir_proyecto', { proyecto: 'panel-ejemplo' }));
+  assert.equal(e.hook('antes', editar(e)).salida, '', 'tras volver a consultar, pasa');
+});
+
+test('red de seguridad: una sesión sin proyecto conocido va a la bitácora por defecto', (t) => {
+  const e = entorno(t, { extra: { proyectoPorDefecto: 'sin-proyecto', proyectos: [{ id: 'sin-proyecto', nombre: 'Sesiones sin proyecto', hub: 'demo', carpetas: [] }] } });
+  const cwd = '/srv/pruebas-de-la-norma/carpeta-suelta';
+  e.hook('antes', { session_id: 's9', cwd, tool_name: 'Edit', tool_input: { file_path: `${cwd}/a.js` } });
+  e.hook('despues', { session_id: 's9', cwd, tool_name: 'mcp__open-brain__search_brain', tool_input: { query: 'x' }, tool_response: 'ok' });
+  e.hook('antes', { session_id: 's9', cwd, tool_name: 'Edit', tool_input: { file_path: `${cwd}/a.js` } });
+  assert.equal(e.estadoDe('s9').edicionesSinRegistrar, 1);
+  e.hook('red', '', ['s9']);
+  const dir = path.join(e.kdir, 'bitacora-sin-proyecto', 'artifacts');
+  const texto = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  assert.match(texto, /Sesión cerrada sin registrar/);
+  assert.match(texto, /carpeta de la sesión: \/srv\/pruebas-de-la-norma\/carpeta-suelta/);
+  assert.equal(e.estadoDe('s9').edicionesSinRegistrar, 0);
+});
+
+test('red de seguridad: un retoque justo después de registrar no deja entrada automática', (t) => {
+  const e = entorno(t);
+  e.hook('despues', brain(e, 'search_brain', { query: 'panel' }));
+  e.hook('antes', editar(e));
+  const ahora = Date.now();
+  e.tocarEstado('s1', { ultimoRegistro: new Date(ahora - 5 * 60000).toISOString(), ultimaEdicion: new Date(ahora).toISOString(), edicionesSinRegistrar: 1 });
+  e.hook('red', '', ['s1']);
+  assert.equal(fs.existsSync(path.join(e.kdir, 'bitacora-panel-ejemplo')), false);
+});
+
+test('doctor: detecta hooks que faltan o apuntan a nada, y prueba los candados de verdad', async () => {
+  const { revisarHooks, revisarMcp, probarCandados } = await import('../scripts/norma/doctor.mjs');
+  const orden = (o) => ({ hooks: [{ type: 'command', command: `node "${HOOK}" ${o}` }] });
+  const bien = { hooks: {
+    SessionStart: [orden('inicio')], UserPromptSubmit: [orden('mensaje')], Stop: [orden('parar')], SessionEnd: [orden('fin')],
+    PreToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash', ...orden('antes') }],
+    PostToolUse: [{ matcher: 'mcp__open-brain__.*', ...orden('despues') }],
+  } };
+  assert.deepEqual(revisarHooks(bien), []);
+  assert.match(revisarHooks({}).join(), /no tiene hooks/);
+  const sinParar = { hooks: { ...bien.hooks, Stop: [] } };
+  assert.match(revisarHooks(sinParar).join(), /falta el hook Stop/);
+  const sinBash = { hooks: { ...bien.hooks, PreToolUse: [{ matcher: 'Edit|Write', ...orden('antes') }] } };
+  assert.match(revisarHooks(sinBash).join(), /no vigila Bash/);
+  const roto = { hooks: { ...bien.hooks, Stop: [{ hooks: [{ type: 'command', command: 'node "/no/existe/norma/hook.mjs" parar' }] }] } };
+  assert.match(revisarHooks(roto).join(), /apunta a un fichero que no existe/);
+  assert.match(revisarMcp({ mcpServers: {} }, 'X').join(), /no está dado de alta en X/);
+  assert.deepEqual(revisarMcp({ mcpServers: { 'open-brain': { command: 'node', args: [HOOK] } } }, 'X'), []);
+  assert.deepEqual(probarCandados(), [], 'los candados deniegan, bloquean y se levantan');
+});
+
 test('interruptor en off y entradas rotas: silencio y código 0', (t) => {
   const e = entorno(t, { interruptor: 'off' });
   for (const [ev, entrada] of [['antes', editar(e)], ['parar', { session_id: 's1' }], ['inicio', { session_id: 's1', cwd: e.proyecto }], ['mensaje', { session_id: 's1', prompt: 'Cambia el formulario del panel de clientes' }]]) {
@@ -226,6 +284,34 @@ test('decidirAntes y decidirParar: tabla de casos', () => {
   assert.equal(decidirParar({ estado: { ...sucio, ultimoAvisoParar: '2026-11-26T11:55:00Z' }, modo: 'aviso', config: cfg, ahora }).accion, 'nada', 'el aviso no se repite cada turno');
   assert.equal(decidirParar({ estado: { edicionesSinRegistrar: 0 }, modo: 'candado', config: cfg, ahora }).accion, 'nada');
   assert.equal(decidirParar({ estado: null, modo: 'candado', config: cfg, ahora }).accion, 'nada');
+});
+
+test('la lectura caduca: pasadas las horas hay que volver a consultar', () => {
+  const cfg = { lectura: { maxDenegaciones: 3, caducaHoras: 4 } };
+  const ahora = new Date('2026-11-29T12:00:00Z');
+  const reciente = { lecturas: 2, ultimaLectura: '2026-11-29T09:00:00Z' };
+  const vieja = { lecturas: 2, ultimaLectura: '2026-11-29T07:00:00Z' };
+  assert.equal(lecturaVigente(reciente, cfg, ahora), true);
+  assert.equal(lecturaVigente(vieja, cfg, ahora), false);
+  assert.equal(lecturaVigente(vieja, { lectura: { caducaHoras: 0 } }, ahora), true, '0 = no caduca');
+  assert.equal(lecturaVigente({ lecturas: 1 }, cfg, ahora), true, 'un estado antiguo sin fecha se da por bueno');
+  assert.equal(lecturaVigente({ lecturas: 0, ultimaLectura: '2026-11-29T11:59:00Z' }, cfg, ahora), false);
+  assert.equal(decidirAntes({ estado: reciente, modo: 'candado', config: cfg, ahora }).accion, 'permitir');
+  assert.equal(decidirAntes({ estado: vieja, modo: 'candado', config: cfg, ahora }).accion, 'denegar');
+  assert.equal(decidirAntes({ estado: { ...vieja, denegaciones: 3 }, modo: 'candado', config: cfg, ahora }).accion, 'paso_por_tope');
+  assert.equal(decidirAntes({ estado: vieja, modo: 'aviso', config: cfg, ahora }).accion, 'avisar');
+  assert.match(textoDenegacion({ proyecto: 'x', restantes: 2, caducada: 4 }), /hace más de 4 h/);
+  assert.match(textoDenegacion({ proyecto: 'x', restantes: 2 }), /todavía no ha consultado/);
+});
+
+test('al cerrar: un retoque dentro de la gracia tras registrar no pide entrada automática', () => {
+  const cfg = { escritura: { graciaMin: 20 } };
+  assert.equal(quedaSinRegistrarAlCerrar(null, cfg), false);
+  assert.equal(quedaSinRegistrarAlCerrar({ edicionesSinRegistrar: 0 }, cfg), false);
+  assert.equal(quedaSinRegistrarAlCerrar({ edicionesSinRegistrar: 3, ultimaEdicion: '2026-11-29T12:00:00Z' }, cfg), true, 'nunca registró');
+  assert.equal(quedaSinRegistrarAlCerrar({ edicionesSinRegistrar: 1, ultimoRegistro: '2026-11-29T12:00:00Z', ultimaEdicion: '2026-11-29T12:10:00Z' }, cfg), false);
+  assert.equal(quedaSinRegistrarAlCerrar({ edicionesSinRegistrar: 5, ultimoRegistro: '2026-11-29T12:00:00Z', ultimaEdicion: '2026-11-29T14:00:00Z' }, cfg), true);
+  assert.equal(quedaSinRegistrarAlCerrar({ edicionesSinRegistrar: 1, ultimoRegistro: '2026-11-29T12:00:00Z', ultimaEdicion: '2026-11-29T12:10:00Z' }, { escritura: { graciaMin: 0 } }), true);
 });
 
 test('consultaDe, avisos del sistema, titulares y respuestas de error', () => {

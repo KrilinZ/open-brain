@@ -9,6 +9,7 @@
  *   node hook.mjs parar     Stop              candado de escritura
  *   node hook.mjs fin       SessionEnd        lanza la red de seguridad si quedó algo sin registrar
  *   node hook.mjs red <id>  (proceso aparte)  deja una entrada automática mínima en la bitácora
+ * El chequeo de que todo esto sigue puesto y obligando es scripts/norma/doctor.mjs (diario).
  *
  * Reglas de la casa:
  *   - FALLO EN ABIERTO. Pase lo que pase sale con código 0 y, si algo falla, sin escribir nada:
@@ -83,12 +84,19 @@ const EVENTOS = {
       }
     } catch { /* el mantenimiento nunca estorba al arranque */ }
     const candados = await lib('candados');
-    if (!c.ficha.conocido) { emitir(candados.textoInicioDesconocido()); return; }
+    // Si el último chequeo diario encontró la norma rota, se dice al empezar: falla en abierto,
+    // así que sin este aviso nadie se enteraría de que ha dejado de obligar.
+    let alarma = '';
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(c.cfgMod.dirNorma(), 'doctor.json'), 'utf8'));
+      if (Array.isArray(d?.fallos) && d.fallos.length) alarma = `⚠️ La norma del Brain tiene fallos (chequeo del ${String(d.ts || '').slice(0, 10)}): ${d.fallos.slice(0, 3).join('; ')}. Díselo a Nacho y ejecuta: node "${path.join(AQUI, 'doctor.mjs')}"\n\n`;
+    } catch { /* sin chequeo todavía */ }
+    if (!c.ficha.conocido) { emitir(alarma + candados.textoInicioDesconocido()); return; }
     const { abrirProyecto } = await lib('proyecto');
     const max = Number.isFinite(c.config?.inicio?.maxCaracteres) ? c.config.inicio.maxCaracteres : 1500;
     const cabecera = '🧠 Brain — estado del proyecto de esta carpeta (resumen; lo concreto, con search_brain):\n';
     const r = abrirProyecto({ proyecto: c.ficha }, { dirKIs: dirKIs(), maxCaracteres: Math.max(200, max - cabecera.length) });
-    emitir(cabecera + r.texto);
+    emitir(alarma + cabecera + r.texto);
   },
 
   /** UserPromptSubmit: titulares del Brain para este mensaje y recordatorio de lo no registrado. */
@@ -152,7 +160,8 @@ const EVENTOS = {
 
     const candados = await lib('candados');
     const estado = c.estado || c.estMod.estadoInicial(c.sid, base);
-    const { accion } = candados.decidirAntes({ estado, modo: c.modo, config: c.config, programada: estado.programada === true });
+    const { accion } = candados.decidirAntes({ estado, modo: c.modo, config: c.config, programada: estado.programada === true, ahora });
+    const caducada = (estado.lecturas || 0) > 0 ? (c.config?.lectura?.caducaHoras ?? 0) : 0;
     const aviso = (tipo) => c.estMod.registrarAviso({ sessionId: c.sid, proyecto: c.proyectoId, tipo: 'lectura', modo: c.modo, accion: tipo, detalle: String(e.tool_name || '') });
     if (accion === 'denegar') {
       const tope = c.config?.lectura?.maxDenegaciones ?? 3;
@@ -163,7 +172,7 @@ const EVENTOS = {
         s.ultimaDenegacion = ahora.toISOString();
       }, { base });
       aviso('denegado');
-      emitir({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: candados.textoDenegacion({ proyecto: c.proyectoId, cli: CLI, restantes: Math.max(0, tope - (nuevo.denegaciones || 0)) }) } });
+      emitir({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: candados.textoDenegacion({ proyecto: c.proyectoId, cli: CLI, caducada, restantes: Math.max(0, tope - (nuevo.denegaciones || 0)) }) } });
       return;
     }
     c.estMod.actualizarEstado(c.sid, (s) => {
@@ -226,7 +235,7 @@ const EVENTOS = {
   async fin(e) {
     const c = await contexto(e);
     sondear(c.cfgMod.dirNorma(), 'fin', e);
-    if (c.modo === 'off' || !c.sid || !c.estado || (c.estado.edicionesSinRegistrar || 0) < 1) return;
+    if (c.modo === 'off' || !c.sid || !(await lib('candados')).quedaSinRegistrarAlCerrar(c.estado, c.config)) return;
     const hijo = spawn(process.execPath, [fileURLToPath(import.meta.url), 'red', String(c.sid)], { detached: true, stdio: 'ignore', env: process.env });
     hijo.unref();
   },
@@ -234,17 +243,23 @@ const EVENTOS = {
   /** Red de seguridad: entrada mínima y marcada como automática en la bitácora del proyecto. */
   async red(e) {
     const c = await contexto(e);
-    if (!c.sid || !c.estado || (c.estado.edicionesSinRegistrar || 0) < 1) return;
-    if (!c.ficha.conocido) {
+    const candados = await lib('candados');
+    if (!c.sid || !candados.quedaSinRegistrarAlCerrar(c.estado, c.config)) return;
+    // Sin proyecto conocido (sesión abierta en el Escritorio, p. ej.) va a la bitácora por defecto:
+    // que no se sepa de qué proyecto era no puede ser motivo para que no quede escrito.
+    let ficha = c.ficha;
+    const porDefecto = typeof c.config?.proyectoPorDefecto === 'string' ? c.config.proyectoPorDefecto.trim() : '';
+    if (!ficha.conocido && porDefecto) ficha = c.cfgMod.resolverProyecto(c.config, { nombre: porDefecto });
+    if (!ficha.conocido) {
       c.estMod.registrarAviso({ sessionId: c.sid, proyecto: null, tipo: 'escritura', modo: c.modo, accion: 'aviso', detalle: 'sesión cerrada sin registrar y sin proyecto conocido: no hay bitácora donde apuntarlo' });
       return;
     }
-    const candados = await lib('candados');
     const { registrar } = await lib('bitacora');
     const n = c.estado.edicionesSinRegistrar;
     const hecho = [`Sesión cerrada con ${n} modificación(es) sin registrar${candados.listaDeFicheros(c.estado.ficheros, 8) ? `: ${candados.listaDeFicheros(c.estado.ficheros, 8)}` : ''}.`];
+    if (!c.ficha.conocido && c.estado.cwd) hecho.push(`Proyecto sin identificar; carpeta de la sesión: ${c.estado.cwd}`);
     if (c.estado.ultimoMensaje) hecho.push(`Último mensaje de Nacho: «${c.estado.ultimoMensaje}»`);
-    const r = registrar({ proyecto: c.ficha, titulo: 'Sesión cerrada sin registrar', hecho, pendiente: ['Completar esta entrada: qué se hizo, qué queda y qué decidió Nacho'], sesion: String(c.sid).slice(0, 8), auto: true }, { dirKIs: dirKIs() });
+    const r = registrar({ proyecto: ficha, titulo: 'Sesión cerrada sin registrar', hecho, pendiente: ['Completar esta entrada: qué se hizo, qué queda y qué decidió Nacho'], sesion: String(c.sid).slice(0, 8), auto: true }, { dirKIs: dirKIs() });
     if (!r.ok) { c.estMod.registrarError('red', new Error(r.error)); return; }
     c.estMod.actualizarEstado(c.sid, (s) => { const x = c.estMod.apuntar(s, { tipo: 'escritura', via: 'red' }); x.redDeSeguridad = new Date().toISOString(); return x; });
     try {

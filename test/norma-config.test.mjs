@@ -27,7 +27,7 @@ delete process.env.OPENBRAIN_NORMA;
 const POR_DEFECTO = {
   interruptor: 'auto',
   despliegue: [{ desde: '2026-11-22', modo: 'aviso', ambito: 'todo' }],
-  lectura: { maxDenegaciones: 3 },
+  lectura: { maxDenegaciones: 3, caducaHoras: 4 },
   escritura: { minEdiciones: 1, graciaMin: 20, maxBloqueosPorSesion: 6 },
   titulares: { activo: true, max: 5, maxCaracteres: 1200, minVecScore: 0.86, timeoutMs: 1500 },
   inicio: { maxCaracteres: 1500 },
@@ -134,7 +134,7 @@ test('cargarConfig: fusiona en profundidad las secciones y sustituye enteras las
   assert.deepEqual(config, {
     interruptor: 'candado',
     despliegue: [regla('2026-12-01', 'candado', ['acme'])], // la regla por defecto ya no está
-    lectura: { maxDenegaciones: 5 },
+    lectura: { maxDenegaciones: 5, caducaHoras: 4 },
     escritura: { minEdiciones: 1, graciaMin: 0, maxBloqueosPorSesion: 6 },
     titulares: { activo: false, max: 5, maxCaracteres: 1200, minVecScore: 0.9, timeoutMs: 1500 },
     inicio: { maxCaracteres: 1500 },
@@ -244,7 +244,7 @@ test('cargarConfig: tolera el BOM, ignora las claves «_» y conserva las de otr
     "medicion": { "activa": true, "__proto__": { "contaminado": true } },
     "lectura": { "_nota": "tampoco aquí", "otraOpcion": 7 }
   }`) });
-  assert.deepEqual(config, { ...POR_DEFECTO, medicion: { activa: true }, lectura: { maxDenegaciones: 3, otraOpcion: 7 } });
+  assert.deepEqual(config, { ...POR_DEFECTO, medicion: { activa: true }, lectura: { maxDenegaciones: 3, caducaHoras: 4, otraOpcion: 7 } });
   assert.equal(Object.getPrototypeOf(config), Object.prototype);
   assert.equal(Object.getPrototypeOf(config.medicion), Object.prototype);
   assert.equal({}.contaminado, undefined);

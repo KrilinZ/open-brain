@@ -42,6 +42,10 @@ Qué cuenta como leer, registrar o modificar lo define `clasificarLlamada` en
 - `interruptor`: `auto` (sigue `despliegue`) · `off` · `aviso` · `candado`.
 - `despliegue`: reglas por fecha y ámbito (`todo` o lista de ids de proyecto).
 - `proyectos`: carpeta → proyecto → hub.
+- `lectura.caducaHoras`: una consulta al Brain vale ese tiempo (por defecto 4 h; 0 = no caduca).
+  Pasado, el candado de lectura se vuelve a cerrar hasta que la sesión consulte otra vez.
+- `proyectoPorDefecto`: id del proyecto a cuya bitácora va la entrada automática de una sesión
+  que se cierra sin registrar y sin proyecto conocido (las que se abren en el Escritorio).
 - La variable de entorno `OPENBRAIN_NORMA=off|aviso|candado` manda sobre todo lo anterior.
 
 En **aviso** no se bloquea nada: el modelo recibe el aviso como contexto y queda apuntado en
@@ -50,10 +54,19 @@ siempre abiertas: tope de denegaciones (`lectura.maxDenegaciones`), tope de bloq
 (`escritura.maxBloqueosPorSesion`) y fallo en abierto (cualquier error del hook es silencio y
 código 0; queda en `errores.log`). Las sesiones programadas nunca se bloquean.
 
+Desde el 29-nov-2026 el candado rige en todos los proyectos (decisión de Nacho): en tres días de
+modo aviso hubo sesiones con más de veinte ediciones y ninguna consulta, así que el aviso solo no
+obliga.
+
 ## Comprobar que funciona
 
 ```bash
+npm run norma:doctor                       # ¿está puesta y obliga? hooks, norma.json, MCP y prueba real de los candados
 npm test                                   # test/norma-*.test.mjs y test/mcp-norma.test.mjs
 npm run norma:adherencia -- --dias 7       # cumplimiento medido sobre las transcripciones
 touch ~/.openbrain/norma/sonda/ACTIVA      # vuelca el último payload real de cada hook en esa carpeta
 ```
+
+Como la norma falla en abierto, un hook roto o borrado de `settings.json` la apagaría sin ruido.
+Por eso el mantenimiento diario ejecuta el doctor, deja el resultado en
+`~/.openbrain/norma/doctor.json` y, si hay fallos, el hook de inicio los enseña al abrir sesión.
