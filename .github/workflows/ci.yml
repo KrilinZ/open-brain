@@ -29,6 +29,10 @@ jobs:
       - name: Secret scan (tree-wide)
         run: node scripts/secret-scan.mjs --all
 
+      # Lint de la parte Node (main.js, lib/, scripts/, test/): limpio desde el 29-nov-2026.
+      - name: Lint (Node)
+        run: npm run lint:node
+
       # Regresiones fijadas: stemmer de plurales, redacción de secretos, desborde de chunks.
       - name: Unit tests
         run: npm test
