@@ -447,3 +447,26 @@ test('CLI: --narrative-days', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('un maestro sellado enlazado con aviso (⚠️ en su línea) no desfasa el índice; sin aviso, sí', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-lint-aviso-'));
+  const ki = (id, title, summary, cuerpo) => {
+    fs.mkdirSync(path.join(dir, id, 'artifacts'), { recursive: true });
+    fs.writeFileSync(path.join(dir, id, 'metadata.json'), JSON.stringify({ title, summary, createdAt: '2026-01-01T00:00:00Z' }));
+    fs.writeFileSync(path.join(dir, id, 'artifacts', 'context.md'), cuerpo);
+  };
+  ki('demo-viejo', '[demo] Viejo', '⚠️ DESFASADO (1-ene-2026): la verdad en [[demo-nuevo]]', 'x');
+  ki('demo-nuevo', '[demo] Nuevo', 'vigente', 'x');
+  const indice = (linea) => ki('indice-hub-demo', '[demo] ÍNDICE', 'i', `# [demo]\n\n## ⭐ Empieza por aquí\n${linea}\n- [[demo-nuevo]] — vigente\n\n## 📌 Estado a 2026-11-29\n- ok\n`);
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  indice('- [[demo-viejo]] — referencia histórica');
+  let r = analyzeHubIndexes(dir, { now }).reports[0];
+  assert.deepEqual(r.sealedMastersUnwarned, ['demo-viejo']);
+  assert.ok(r.staleReasons.some((m) => /1 maestros sellados sin aviso/.test(m)));
+  indice('- [[demo-viejo]] — referencia histórica. ⚠️ Desfasada: la vigente es [[demo-nuevo]].');
+  r = analyzeHubIndexes(dir, { now }).reports[0];
+  assert.deepEqual(r.sealedMasters, ['demo-viejo'], 'se sigue informando');
+  assert.deepEqual(r.sealedMastersUnwarned, []);
+  assert.ok(!r.staleReasons.some((m) => /sellados/.test(m)));
+  fs.rmSync(dir, { recursive: true, force: true });
+});

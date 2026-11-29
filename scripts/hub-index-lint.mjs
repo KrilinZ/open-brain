@@ -311,7 +311,7 @@ function judge(f, { staleDays, narrativeDays, maxKb }) {
     reasons.push(`${f.outside} fichas fuera del índice (ni en la parte curada ni en el automático)${f.recentMissing ? `, ${f.recentMissing} de ellas recientes` : ''}`);
   } else if (f.recentMissing) reasons.push(`${f.recentMissing} KIs recientes sin enlazar`);
   if (f.broken) reasons.push(`${f.broken} enlaces rotos`);
-  if (f.sealedMasters) reasons.push(`${f.sealedMasters} maestros sellados`);
+  if (f.sealedMasters) reasons.push(`${f.sealedMasters} maestros sellados sin aviso`);
   if (f.bytes > maxKb * 1024) reasons.push(`tamaño ${Math.round(f.bytes / 1024)} KB (> ${maxKb} KB)`);
   return { reasons, warnings };
 }
@@ -334,6 +334,10 @@ function analyzeIndex(kis, indexId, opts) {
   const sealedMasters = [...new Set(extractLinks(mastersSection(split.curated)))]
     .filter((id) => kis.get(id)?.sealed)
     .sort();
+  // Un maestro sellado que el índice enlaza A SABIENDAS (su línea lleva «⚠️») no es un descuido:
+  // a veces la ficha vieja sigue siendo la referencia. Solo desfasa el que se enlaza sin avisar.
+  const lineasMaestros = mastersSection(split.curated).split('\n');
+  const sealedMastersUnwarned = sealedMasters.filter((id) => !lineasMaestros.some((l) => l.includes(`[[${id}]]`) && l.includes('⚠️')));
   const sealedLinked = [...read.curated].filter((id) => kis.get(id)?.sealed).length;
 
   const estado = estadoDate(split.curated);
@@ -355,7 +359,7 @@ function analyzeIndex(kis, indexId, opts) {
   const { reasons, warnings } = judge({
     art, mainError: main.error, sealed: idx.sealed, auto, estado, estadoAgeDays, declared,
     hubCount: members.length, outside: outside.length, recentMissing: recentMissing.length,
-    broken: broken.length, sealedMasters: sealedMasters.length, bytes: main.bytes,
+    broken: broken.length, sealedMasters: sealedMastersUnwarned.length, bytes: main.bytes,
   }, opts);
 
   return {
@@ -374,6 +378,7 @@ function analyzeIndex(kis, indexId, opts) {
     recentMissing,
     brokenLinks: broken,
     sealedMasters,
+    sealedMastersUnwarned,
     sealedLinked,
     staleReasons: reasons,
     // Añadidos con el bloque automático (fase 3.1):

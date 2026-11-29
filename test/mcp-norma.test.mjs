@@ -160,6 +160,7 @@ test('enumerar_fichas: lista por hub todas las fichas que mencionan el término'
 test('los frenos son para clientes LLM: una app con el nombre genérico del SDK escribe como siempre', (t) => {
   assert.equal(clienteConFrenos('claude-code'), 'claude-code');
   assert.equal(clienteConFrenos('Claude Desktop'), 'Claude Desktop');
+  assert.equal(clienteConFrenos('local-agent-mode-open-brain'), 'local-agent-mode-open-brain', 'el modo agente de la app de escritorio también es un LLM');
   for (const n of ['mcp', 'mcp-client', '', undefined, null, 42, 'mi-app-propia']) assert.equal(clienteConFrenos(n), '', String(n));
   const a = almacen(t);
   const s = servidor(a, [
