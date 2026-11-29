@@ -12,7 +12,7 @@ import * as docParse from './lib/ingest/doc-parse.mjs';
 import * as path from 'path';
 import * as fs from 'fs';
 import { fileURLToPath } from 'url';
-import { execSync, exec, execFile } from 'child_process';
+import { execSync, exec } from 'child_process';
 import { promisify } from 'util';
 
 // Lock the app identity immediately
@@ -2658,84 +2658,6 @@ ipcMain.handle('ag:get-server-statuses', async () => serverStatuses);
 ipcMain.handle('ag:force-check-servers', async () => {
   await autoCheckServers();
   return serverStatuses;
-});
-
-/* ════════════════════════════════════════════════════════════════
-   KI DAEMON (Auto-Extractor)
-   ════════════════════════════════════════════════════════════════ */
-// We use a config file to persist state
-const KI_DAEMON_CONFIG = path.join(AG_BASE, 'ki-daemon-config.json');
-let isKiAutoMode = true;
-try {
-  if (fs.existsSync(KI_DAEMON_CONFIG)) {
-    const data = JSON.parse(fs.readFileSync(KI_DAEMON_CONFIG, 'utf-8'));
-    if (typeof data.autoMode === 'boolean') isKiAutoMode = data.autoMode;
-  }
-} catch { /* sin efecto */ }
-
-let kiDaemonInterval = null;
-let kiDaemonFailCount = 0;
-let kiDaemonRunning = false;
-
-function scheduleKiDaemon() {
-  // Backoff exponencial: 5m base, x2 por fallo consecutivo, max 2h
-  const backoffMin = Math.min(5 * Math.pow(2, kiDaemonFailCount), 120);
-  if (kiDaemonInterval) clearTimeout(kiDaemonInterval); // nunca 2 cadenas vivas
-  kiDaemonInterval = setTimeout(runKiDaemon, backoffMin * 60 * 1000);
-}
-
-function runKiDaemon() {
-  if (!isKiAutoMode) { scheduleKiDaemon(); return; }
-  if (kiDaemonRunning) { scheduleKiDaemon(); return; } // no solapar runs
-  try {
-    const scriptPath = path.join(__dirname, 'scripts', 'ki-daemon.mjs');
-    if (!fs.existsSync(scriptPath)) {
-      // No spamear el log: 1 línea por cambio de estado
-      if (kiDaemonFailCount === 0) debugLog('[KI Daemon] script no encontrado (empaquetado sin scripts/), backoff 2h');
-      kiDaemonFailCount = Math.max(kiDaemonFailCount, 24); // cap backoff a 2h
-      scheduleKiDaemon();
-      return;
-    }
-    kiDaemonRunning = true;
-    // Con el propio binario de la app en modo Node (29-nov-2026): «node» no está en el PATH de una
-    // app lanzada desde el Dock y, aunque estuviera, no sabe leer un script de dentro del asar.
-    execFile(process.execPath, [scriptPath], { timeout: 4 * 60 * 1000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }, (error, stdout) => {
-      kiDaemonRunning = false;
-      if (error) {
-        kiDaemonFailCount++;
-        debugLog(`[KI Daemon] Error (fallo #${kiDaemonFailCount}): ${String(error.message).slice(0, 200)}`);
-      } else {
-        if (kiDaemonFailCount > 0) debugLog(`[KI Daemon] recuperado tras ${kiDaemonFailCount} fallos`);
-        kiDaemonFailCount = 0;
-        if (stdout && stdout.trim().length > 0) {
-          debugLog(`[KI Daemon] ${stdout.trim()}`);
-        }
-      }
-      scheduleKiDaemon();
-    });
-  } catch (err) {
-    kiDaemonRunning = false;
-    kiDaemonFailCount++;
-    debugLog(`[KI Daemon] Spawn exception: ${err.message}`);
-    scheduleKiDaemon();
-  }
-}
-
-// Primer run 15s tras arranque; los siguientes vía backoff
-kiDaemonInterval = setTimeout(runKiDaemon, 15000);
-
-ipcMain.handle('ag:get-ki-auto-mode', () => {
-  return isKiAutoMode;
-});
-
-ipcMain.handle('ag:set-ki-auto-mode', (event, auto) => {
-  isKiAutoMode = auto;
-  fs.writeFileSync(KI_DAEMON_CONFIG, JSON.stringify({ autoMode: auto }), 'utf-8');
-  debugLog(`KI Daemon auto mode set to: ${auto}`);
-  if (auto) {
-     runKiDaemon(); // trigger immediately
-  }
-  return isKiAutoMode;
 });
 
 /* ════════════════════════════════════════════════════════════════
