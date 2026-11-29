@@ -1669,10 +1669,10 @@ ipcMain.handle('ag:save-config', (_e, partial) => configStore.saveConfig(partial
 // Devuelve la key en claro SOLO bajo click explícito del usuario (para editarla en Ajustes).
 ipcMain.handle('ag:reveal-config-key', () => ({ apiKey: secureStore.getSecret('openrouter') || '' }));
 
-ipcMain.handle('ag:set-api-key', (_e, payload) => {
+ipcMain.handle('ag:set-api-key', async (_e, payload) => {
   const { id, key } = payload || {};
   if (!id || !key) return { ok: false, error: 'MISSING' };
-  const ok = secureStore.setSecret(id, key);
+  const ok = await secureStore.setSecretAsync(id, key);
   try {
     const apis = readApis();
     const a = apis.find(x => x.id === id);
@@ -2998,7 +2998,7 @@ if (!isDev) {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   debugLog('app.whenReady() triggered');
 
   // ─── Cimiento Fase 0: estructura base + migración de keys a Keychain + config.json ───
@@ -3009,7 +3009,7 @@ app.whenReady().then(() => {
     if (app.isPackaged && AG_BASE.startsWith(process.resourcesPath)) {
       throw new Error('AG_BASE apunta dentro del bundle — abortando por seguridad');
     }
-    const mig = secureStore.migrateFromApisJson();
+    const mig = await secureStore.migrateFromApisJson();
     debugLog(`secure-store: enc=${mig.available} migradas=${mig.migrated} omitidas=${mig.skipped}`);
     configStore.ensureConfig();
   } catch (e) { debugLog(`Fase0 init error: ${e.message}`); }

@@ -32,7 +32,8 @@
     "ki:mcp": "node scripts/mcp-ki-server.mjs",
     "ki:reconcile": "node scripts/ki-reconcile.mjs --dry-run",
     "ki:reconcile:apply": "node scripts/ki-reconcile.mjs --apply",
-    "smoke:sandbox": "electron scripts/smoke-preload-sandbox.cjs"
+    "smoke:sandbox": "electron scripts/smoke-preload-sandbox.cjs",
+    "smoke:secure-store": "electron scripts/smoke-secure-store.cjs"
   },
   "build": {
     "appId": "com.openbrain.app",
@@ -123,8 +124,8 @@
     "@vitejs/plugin-react": "^6.0.1",
     "concurrently": "^9.2.1",
     "cross-env": "^10.1.0",
-    "electron": "^41.1.0",
-    "electron-builder": "^26.8.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
