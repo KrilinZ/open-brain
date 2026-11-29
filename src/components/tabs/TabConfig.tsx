@@ -23,7 +23,7 @@ const Toggle = ({ on, onChange, label, hint }: any) => (
     </div>
     <span
       className="relative w-9 h-5 rounded-full transition-colors shrink-0 ml-3"
-      style={{ background: on ? "linear-gradient(90deg,#ff2d78,#a020f0)" : "rgba(255,255,255,0.08)" }}
+      style={{ background: on ? "var(--brand)" : "rgba(255,255,255,0.08)" }}
     >
       <motion.span
         className="absolute top-0.5 w-4 h-4 rounded-full bg-white"
@@ -197,7 +197,7 @@ export function TabConfig({ ctx }: any) {
           </div>
           <button onClick={saveKey} disabled={!keyInput.trim() || saving}
             className="px-4 py-2 rounded-lg text-[10px] font-black tracking-widest text-white disabled:opacity-40"
-            style={{ background: "linear-gradient(90deg,#ff2d78,#a020f0)" }}>
+            style={{ background: "var(--brand)" }}>
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "GUARDAR"}
           </button>
         </div>
@@ -291,7 +291,7 @@ export function TabConfig({ ctx }: any) {
           </div>
           <button onClick={reindex} disabled={reindexing || (idx && !idx.embedderAvailable)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black tracking-widest text-white disabled:opacity-40"
-            style={{ background: "linear-gradient(90deg,#ff2d78,#a020f0)" }}>
+            style={{ background: "var(--brand)" }}>
             {reindexing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             {reindexing ? "INDEXANDO…" : "REINDEXAR"}
           </button>
@@ -300,7 +300,7 @@ export function TabConfig({ ctx }: any) {
           <div className="mt-3">
             <div className="text-[9px] text-slate-500 font-mono mb-1">{idxProg.done}/{idxProg.total} KIs · {idxProg.embedded} embebidos</div>
             <div className="h-1 rounded-full bg-white/5 overflow-hidden">
-              <div className="h-full" style={{ width: `${Math.round((idxProg.done / idxProg.total) * 100)}%`, background: "linear-gradient(90deg,#ff2d78,#a020f0)" }} />
+              <div className="h-full" style={{ width: `${Math.round((idxProg.done / idxProg.total) * 100)}%`, background: "var(--brand)" }} />
             </div>
           </div>
         )}

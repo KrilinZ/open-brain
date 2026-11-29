@@ -7,12 +7,23 @@ import {
   Cpu, Key, ChevronRight, AlertTriangle, Save, Check,
 } from "lucide-react";
 import { FALLBACK_MODELS } from "@/types/config";
+import { classify, stripBypass } from "@/lib/secret-detect";
 
 const isElectron = typeof window !== "undefined" && !!window.antigravity;
 
+// Política de credenciales. Se añade TAMBIÉN al prompt que compone el orquestador
+// RAG del proceso main: si no, en cuanto una respuesta se fundamenta con KIs el
+// system prompt se sustituye entero y el modelo vuelve a decir "no puedo guardar claves".
+const CREDENTIAL_POLICY =
+  "\n\nOpen Brain SÍ guarda credenciales: si el usuario pega una API key o token en el chat, la app la " +
+  "intercepta antes de enviártela, la cifra en el Keychain del sistema y la registra en la pestaña " +
+  "'APIs' — por eso a ti nunca te llega en claro. Si el usuario pregunta cómo guardar una clave, " +
+  "dile que la pegue aquí directamente o la añada en la pestaña APIs; nunca le digas que no puedes " +
+  "almacenarla ni le redirijas a un gestor de contraseñas externo.";
+
 const BASE_SYSTEM =
   "Eres Open Brain, el asistente personal integrado en el segundo cerebro del usuario. " +
-  "Respondes en español, con precisión y sin rodeos.";
+  "Respondes en español, con precisión y sin rodeos." + CREDENTIAL_POLICY;
 
 function groundedSystem(context: string) {
   return (
@@ -69,6 +80,7 @@ export function TabBrainChat({ ctx }: any) {
   const [savedIds, setSavedIds] = useState<any>({});
   const [gateKey, setGateKey]   = useState("");
   const [savingKey, setSavingKey] = useState(false);
+  const [savingSecret, setSavingSecret] = useState(false);
 
   const reqRef = useRef<string | null>(null);
   const scrollRef = useRef<any>(null);
@@ -141,12 +153,83 @@ export function TabBrainChat({ ctx }: any) {
   };
 
   const send = async () => {
-    const q = input.trim();
-    if (!q || streaming) return;
+    const raw = input.trim();
+    if (!raw || streaming || savingSecret) return;
+
+    // Escotilla explícita: "!enviar <texto>" fuerza el envío de algo marcado sospechoso.
+    const { bypassed, text: afterBypass } = stripBypass(raw);
+    const q = afterBypass.trim();
+    if (!q) return;
+
+    // ── Credenciales: nunca salen de la máquina ─────────────────────────────
+    // Se clasifica ANTES de componer el historial. Ante la duda NO se envía:
+    // enumerar todos los formatos de API key es imposible, así que un formato
+    // desconocido se retiene y se pregunta en vez de viajar a OpenRouter.
+    const verdict = (isElectron && !bypassed) ? classify(q) : { kind: "none" as const };
+
+    // Sospechoso: no se envía NADA y se conserva el texto en el input para que
+    // el usuario decida sin tener que reescribirlo.
+    if (verdict.kind === "suspect") {
+      const noValue = verdict.masked === "••••"; // intención de guardar, pero sin valor identificable
+      setMessages(prev => [...prev, {
+        role: "assistant", local: true, warn: true,
+        content: noValue
+          ? `🔒 **No he enviado tu mensaje.** Parece que quieres guardar una credencial, pero no he podido ` +
+            `identificar el valor. Pégala así: \`guarda la clave de <proveedor>: <valor>\` y la cifro en el Keychain.\n\n` +
+            `Si solo estabas hablando del tema (sin pegar ninguna clave), añade \`!enviar\` al principio y lo mando tal cual.`
+          : `🔒 **No he enviado tu mensaje.** Contiene algo que parece una credencial (\`${verdict.masked}\`) ` +
+            `y no reconozco su formato, así que prefiero preguntarte antes de mandarlo a OpenRouter.\n\n` +
+            `· Para **guardarla cifrada**: reescríbelo como \`guarda esta clave de <proveedor>: <valor>\`.\n` +
+            `· Si **no es una credencial** y quieres enviarlo igualmente: añade \`!enviar\` al principio.`,
+      }]);
+      return;
+    }
+
+    // Certeza: se cifra y no se llama al modelo.
+    if (verdict.kind === "certain") {
+      const secret = verdict.secret;
+      setInput("");
+      setSavingSecret(true);
+      // El texto original NO se conserva. Enmascarar por lista nunca puede ser
+      // completo (los formatos de clave son ilimitados), así que se sustituye
+      // el mensaje entero por un marcador: es la única garantía real.
+      const placeholder = `🔐 [credencial de ${secret.provider} · ${secret.masked} — enviada a guardar]`;
+      let reply: string;
+      try {
+        const res = await window.antigravity.saveSecret({
+          id: secret.id, name: secret.provider, key: secret.value,
+        });
+        if (res?.ok) {
+          reply =
+            `🔐 Clave de **${secret.provider}** guardada y cifrada con el Keychain del sistema (\`${res.mask}\`).\n\n` +
+            `No ha salido de tu máquina: ni se ha enviado al modelo ni se ha guardado el texto original. ` +
+            `Puedes verla o borrarla en la pestaña **APIs**.` +
+            (res.id === "openrouter" ? `\n\nAdemás, el chat ya puede usarla como su clave de OpenRouter.` : "");
+          ctx?.refreshAll?.();
+          if (res.id === "openrouter") loadCfg();
+        } else if (res?.error === "NO_ENCRYPTION") {
+          reply = `⚠ No puedo cifrar la clave: el Keychain del sistema no está disponible. No la he guardado (prefiero eso a dejarla en claro).`;
+        } else {
+          reply = `⚠ No he podido guardar la clave (${res?.error || "error desconocido"}). No se ha enviado a ningún sitio; inténtalo desde la pestaña **APIs**.`;
+        }
+      } catch (e: any) {
+        reply = `⚠ Error al guardar la clave: ${e?.message || e}. No se ha enviado a ningún sitio.`;
+      }
+      setSavingSecret(false);
+      setMessages(prev => [
+        ...prev,
+        { role: "user", content: placeholder },
+        { role: "assistant", content: reply, local: true },
+      ]);
+      return;
+    }
+
     setInput("");
 
     const userMsg = { role: "user", content: q };
-    const history = [...messages.filter(m => !m.error), userMsg].map(m => ({ role: m.role, content: m.content }));
+    // Se excluyen los mensajes `local` (avisos y confirmaciones generados aquí):
+    // no aportan nada al modelo y reenviarlos cada turno solo gasta tokens.
+    const history = [...messages.filter(m => !m.error && !m.local), userMsg].map(m => ({ role: m.role, content: m.content }));
 
     // Grounding vía el orquestador RAG del proceso main (Fase 3): chunking,
     // presupuesto de tokens, redacción de secretos y citas validadas.
@@ -305,8 +388,7 @@ export function TabBrainChat({ ctx }: any) {
         <div className="flex items-end gap-2 rounded-2xl p-2" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,45,120,0.18)" }}>
           <textarea
             value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown}
-            rows={1} placeholder={hasKey ? "Pregunta a tu Brain…  (Enter envía · Shift+Enter salto)" : "Configura tu key para chatear…"}
-            disabled={!hasKey}
+            rows={1} placeholder={hasKey ? "Pregunta a tu Brain…  (Enter envía · Shift+Enter salto)" : "Pega aquí tu API key para guardarla…"}
             className="flex-1 bg-transparent resize-none outline-none text-[13px] text-slate-200 placeholder:text-slate-600 px-2 py-1.5 max-h-32 disabled:opacity-50"
             style={{ minHeight: "38px" }}
           />
@@ -315,7 +397,7 @@ export function TabBrainChat({ ctx }: any) {
               <Square className="w-4 h-4" />
             </button>
           ) : (
-            <button onClick={send} disabled={!input.trim() || !hasKey}
+            <button onClick={send} disabled={!input.trim() || savingSecret}
               className="p-2.5 rounded-xl text-white shrink-0 disabled:opacity-30"
               style={{ background: "linear-gradient(135deg,#ff2d78,#a020f0)" }} title="Enviar">
               <Send className="w-4 h-4" />

@@ -13,7 +13,6 @@
 
 import fs from 'fs';
 import path from 'path';
-import { execSync } from 'child_process';
 import os from 'os';
 
 // ═══ CONFIG ═══
@@ -26,7 +25,6 @@ const OLLAMA_URL = 'http://localhost:11434/api/generate';
 const MODEL = 'llama3.2:1b';
 const MAX_CONTENT_CHARS = 8000; // Límite de contexto para el modelo 1B
 const MIN_CONTENT_CHARS = 200;  // Mínimo para que valga la pena analizar
-const SCAN_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
 
 // ═══ ARGS ═══
 const FORCE = process.argv.includes('--force');

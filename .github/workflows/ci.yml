@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "chore/**"]
+  pull_request:
+
+# Cancela runs viejos de la misma rama al empujar otro commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: lint-free gates (secret-scan · tests · build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install (reproducible)
+        run: npm ci
+
+      # Nada de credenciales en el árbol (los fixtures de test se excluyen a propósito).
+      - name: Secret scan (tree-wide)
+        run: node scripts/secret-scan.mjs --all
+
+      # Lint de la parte Node (main.js, lib/, scripts/, test/): limpio desde el 29-nov-2026.
+      - name: Lint (Node)
+        run: npm run lint:node
+
+      # Regresiones fijadas: stemmer de plurales, redacción de secretos, desborde de chunks.
+      - name: Unit tests
+        run: npm test
+
+      # tsc -b (typecheck) + vite build: si no compila, el build falla.
+      - name: Typecheck + build
+        run: npm run build

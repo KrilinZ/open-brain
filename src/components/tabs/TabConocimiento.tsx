@@ -332,12 +332,11 @@ const CreateKIForm = ({ ctx }: { ctx: AppContextProps }) => {
       {!show ? (
         <button
           onClick={() => setShow(true)}
-          className="w-full py-2.5 rounded-lg text-[10px] font-black tracking-widest flex items-center justify-center gap-2 transition-all"
+          className="w-full py-2.5 rounded-lg text-xs font-semibold tracking-wide flex items-center justify-center gap-2 transition-all"
           style={{
             background: `${PINK}10`,
             border: `1px dashed ${PINK}40`,
             color: PINK,
-            textShadow: `0 0 8px ${PINK}`,
           }}
         >
           <Plus className="w-3.5 h-3.5" /> NEW_KI
@@ -475,13 +474,13 @@ export const TabConocimiento = ({ ctx }: { ctx: AppContextProps }) => {
         {/* stats bar */}
         <div className="px-4 py-2 flex items-center gap-3 border-b" style={{ borderColor: `${PINK}10` }}>
           <div className="flex items-center gap-1.5">
-            <span className="text-[18px] font-black" style={{ color: PINK, textShadow: `0 0 12px ${PINK}` }}>{totalKIs}</span>
-            <span className="text-[9px] font-mono text-slate-600 tracking-widest">KIs</span>
+            <span className="text-lg font-bold" style={{ color: PINK }}>{totalKIs}</span>
+            <span className="text-[10px] font-mono text-slate-500 tracking-wide">KIs</span>
           </div>
           <div className="w-px h-4 bg-slate-800" />
           <div className="flex items-center gap-1.5">
-            <span className="text-[18px] font-black text-slate-400">{totalProjects}</span>
-            <span className="text-[9px] font-mono text-slate-600 tracking-widest">PROYECTOS</span>
+            <span className="text-lg font-bold text-slate-400">{totalProjects}</span>
+            <span className="text-[10px] font-mono text-slate-500 tracking-wide">PROYECTOS</span>
           </div>
           <button
             onClick={refreshAll}
@@ -520,8 +519,8 @@ export const TabConocimiento = ({ ctx }: { ctx: AppContextProps }) => {
           {grouped.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 gap-3 opacity-40">
               <MiniCerebro color="#555" />
-              <span className="text-[10px] font-mono text-slate-600 tracking-widest">
-                {kiSearchQuery ? "SIN RESULTADOS" : "KNOWLEDGE VACÍO"}
+              <span className="text-[11px] font-mono text-slate-500 tracking-wide">
+                {kiSearchQuery ? "Sin resultados" : "Knowledge vacío"}
               </span>
             </div>
           ) : (
@@ -568,24 +567,15 @@ export const TabConocimiento = ({ ctx }: { ctx: AppContextProps }) => {
               exit={{ opacity: 0 }}
               className="flex flex-col items-center justify-center h-full gap-6"
             >
-              {/* Brain SVG grande pulsando */}
-              <motion.div
-                animate={{
-                  filter: [
-                    "drop-shadow(0 0 10px #ff2d78) drop-shadow(0 0 30px #ff2d7840)",
-                    "drop-shadow(0 0 25px #ff2d78) drop-shadow(0 0 60px #ff2d7860)",
-                    "drop-shadow(0 0 10px #ff2d78) drop-shadow(0 0 30px #ff2d7840)",
-                  ],
-                }}
-                transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-              >
+              {/* Marca de agua del estado vacío: glow único y sutil, sin loop ambiental (ver docs/DESIGN.md §1). */}
+              <div style={{ filter: "drop-shadow(0 0 16px rgba(255,45,120,0.35))", opacity: 0.9 }}>
                 <img src={logoBrain} alt="Brain" width={90} height={90} style={{ objectFit: "contain" }} />
-              </motion.div>
-              <div className="text-center space-y-1">
-                <div className="text-[11px] font-black tracking-widest" style={{ color: "#ff85b3" }}>
-                  SELECCIONA UN KI
+              </div>
+              <div className="text-center space-y-1.5">
+                <div className="text-sm font-semibold tracking-wide" style={{ color: "#ff85b3" }}>
+                  Selecciona un KI
                 </div>
-                <div className="text-[9px] font-mono text-slate-700 tracking-widest">
+                <div className="text-[11px] font-mono" style={{ color: "var(--fg-muted)", letterSpacing: "0.04em" }}>
                   {totalKIs} knowledge items · {totalProjects} proyectos
                 </div>
               </div>

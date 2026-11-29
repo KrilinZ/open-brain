@@ -45,7 +45,47 @@ export function setSecret(id, plain) {
   const store = readStore();
   store[id] = safeStorage.encryptString(plain.trim()).toString('base64');
   writeStore(store);
+  publishToApisJson(id, plain.trim());
   return true;
+}
+
+/**
+ * Puente para otras apps locales (CLI-QUE): safeStorage ata el descifrado a ESTA
+ * app firmada, así que ningún otro proceso puede leer secrets.enc. Para que el
+ * resto del stack pueda autenticarse, el valor se refleja también en apis.json,
+ * que es el fichero que esas apps leen. Fichero en 0600, solo el usuario.
+ * Desactivable con OPENBRAIN_NO_KEY_BRIDGE=1.
+ */
+export function publishToApisJson(id, plain) {
+  if (process.env.OPENBRAIN_NO_KEY_BRIDGE === '1') return false;
+  try {
+    const apis = JSON.parse(fs.readFileSync(APIS_FILE, 'utf-8'));
+    if (!Array.isArray(apis)) return false;
+    const entry = apis.find(a => a && a.id === id);
+    if (!entry) return false;
+    if (entry.apiKey === plain) return true;   // ya al día
+    entry.apiKey = plain;
+    entry.hasKey = true;
+    entry.keyMask = maskString(plain);
+    const tmp = APIS_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(apis, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, APIS_FILE);
+    try { fs.chmodSync(APIS_FILE, 0o600); } catch { /* best-effort */ }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Refleja en apis.json todos los secretos descifrables. Devuelve cuántos publicó. */
+export function publishAllToApisJson() {
+  if (process.env.OPENBRAIN_NO_KEY_BRIDGE === '1') return 0;
+  let n = 0;
+  for (const id of Object.keys(readStore())) {
+    const v = getSecret(id);
+    if (v && publishToApisJson(id, v)) n++;
+  }
+  return n;
 }
 
 export function getSecret(id) {
@@ -91,7 +131,10 @@ export function migrateFromApisJson() {
     if (key) {
       const ok = setSecret(api.id, key);
       if (ok && getSecret(api.id) === key) {
-        api.apiKey = '';
+        // Con el puente activo la clave se mantiene en apis.json: es la única vía
+        // por la que las demás apps locales (CLI-QUE) pueden autenticarse, ya que
+        // secrets.enc solo lo descifra esta app. Vaciarla las dejaba sin credencial.
+        if (process.env.OPENBRAIN_NO_KEY_BRIDGE === '1') api.apiKey = '';
         api.hasKey = true;
         api.keyMask = maskString(key);
         migrated++; changed = true;

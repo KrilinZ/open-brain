@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, shell, nativeImage, Tray, Notification, safeStorage, dialog } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, shell, nativeImage, Tray, Notification, dialog } from 'electron';
 import * as secureStore from './main/secure-store.mjs';
 import * as configStore from './main/config-store.mjs';
 import * as openrouter from './lib/openrouter-chat.mjs';
@@ -37,8 +37,11 @@ function debugLog(msg) {
   console.log(line.trim());
   try {
     if (!fs.existsSync(AG_BASE)) fs.mkdirSync(AG_BASE, { recursive: true });
+    // Rotación (26-nov-2026): el registro crecía sin tope (iba por 4,7 MB). Al pasar de 2 MB
+    // se guarda como .1 (pisando la anterior) y se empieza uno nuevo.
+    try { if (fs.statSync(DEBUG_LOG).size > 2 * 1024 * 1024) fs.renameSync(DEBUG_LOG, DEBUG_LOG + '.1'); } catch { /* todavía no existe */ }
     fs.appendFileSync(DEBUG_LOG, line);
-  } catch (e) {}
+  } catch { /* sin efecto */ }
 }
 
 debugLog('>>> APP_STARTUP_INIT <<<');
@@ -976,10 +979,10 @@ function readProjects() {
     if (fs.existsSync(PROJECTS_FILE)) return JSON.parse(fs.readFileSync(PROJECTS_FILE, 'utf-8'));
     fs.writeFileSync(PROJECTS_FILE, JSON.stringify([], null, 2));
     return [];
-  } catch(e) { return []; }
+  } catch { return []; }
 }
 function writeProjects(projs) {
-  try { fs.writeFileSync(PROJECTS_FILE, JSON.stringify(projs, null, 2)); } catch(e){}
+  try { fs.writeFileSync(PROJECTS_FILE, JSON.stringify(projs, null, 2)); } catch{ /* sin efecto */ }
 }
 ipcMain.handle('ag:get-projects', () => readProjects());
 ipcMain.handle('ag:add-project', (_e, pathStr) => {
@@ -1015,16 +1018,16 @@ const SETTINGS_FILE = path.join(AG_BASE, 'settings.json');
 function readSettings() {
   try {
     if (fs.existsSync(SETTINGS_FILE)) return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf-8'));
-  } catch(e) {}
+  } catch { /* sin efecto */ }
   const def = {};
-  try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(def, null, 2)); } catch(e){}
+  try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(def, null, 2)); } catch{ /* sin efecto */ }
   return def;
 }
 
 function writeSettings(newSet) {
   const current = readSettings();
   const merged = { ...current, ...newSet };
-  try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(merged, null, 2)); } catch(e){}
+  try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(merged, null, 2)); } catch{ /* sin efecto */ }
   return merged;
 }
 
@@ -1042,11 +1045,11 @@ function readPrompts() {
     if (fs.existsSync(PROMPTS_FILE)) return JSON.parse(fs.readFileSync(PROMPTS_FILE, 'utf-8'));
     fs.writeFileSync(PROMPTS_FILE, JSON.stringify([], null, 2));
     return [];
-  } catch(e) { return []; }
+  } catch { return []; }
 }
 
 function writePrompts(prompts) {
-  try { fs.writeFileSync(PROMPTS_FILE, JSON.stringify(prompts, null, 2)); } catch(e){}
+  try { fs.writeFileSync(PROMPTS_FILE, JSON.stringify(prompts, null, 2)); } catch{ /* sin efecto */ }
 }
 
 ipcMain.handle('ag:get-prompts', () => readPrompts());
@@ -1138,7 +1141,7 @@ ipcMain.handle('ag:mcp-list-servers', async () => {
         });
         entry.kiCount = dirs.length;
         entry.status = 'connected';
-      } catch { }
+      } catch { /* sin efecto */ }
     }
 
     servers.push(entry);
@@ -1176,7 +1179,7 @@ ipcMain.handle('ag:mcp-search-ki', async (_e, query = '') => {
           items.push({ id: dir, title, summary, createdAt: meta.createdAt || '' });
         }
       }
-    } catch { }
+    } catch { /* sin efecto */ }
   }
 
   // Sort: newest first (by createdAt or dir name)
@@ -1344,10 +1347,10 @@ ipcMain.handle('ag:check-server', async (_event, server) => {
 echo ===UPTIME===
 uptime -p 2>/dev/null || uptime
 echo ===MEMORY===
-free -m | awk '/Mem/{printf "%d/%dMB (%.0f%%)", \$3, \$2, \$3/\$2*100}'
+free -m | awk '/Mem/{printf "%d/%dMB (%.0f%%)", $3, $2, $3/$2*100}'
 echo
 echo ===DISK===
-df -h / | awk 'NR==2{printf "%s/%s (%s)", \$3, \$2, \$5}'
+df -h / | awk 'NR==2{printf "%s/%s (%s)", $3, $2, $5}'
 echo
 echo ===DOCKER===
 docker ps --format '{{.Names}}|{{.Status}}|{{.Ports}}' 2>/dev/null || echo NO_DOCKER
@@ -1360,7 +1363,7 @@ if command -v caddy &>/dev/null; then
     [ -f "$cf" ] && CADDYFILE="$cf" && break
   done
   if [ -n "$CADDYFILE" ]; then
-    grep -E '^[a-zA-Z0-9]' "$CADDYFILE" | grep -E '\.' | sed 's/[[:space:]]*{.*//' | sed 's/,[[:space:]]*/\n/g' | sort -u
+    grep -E '^[a-zA-Z0-9]' "$CADDYFILE" | grep -E '.' | sed 's/[[:space:]]*{.*//' | sed 's/,[[:space:]]*/\n/g' | sort -u
   else
     echo NO_CADDY
   fi
@@ -1369,12 +1372,12 @@ else
 fi
 echo ===NGINX===
 if command -v nginx &>/dev/null && [ -d /etc/nginx ]; then
-  grep -rh server_name /etc/nginx/sites-available/ /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null | grep -v '#' | grep -v server_name_ | sed 's/.*server_name//' | sed 's/;//' | tr ' ' '\n' | tr ',' '\n' | grep '\.' | grep -v '_' | grep -v example | grep -v localhost | sort -u || echo NO_NGINX
+  grep -rh server_name /etc/nginx/sites-available/ /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null | grep -v '#' | grep -v server_name_ | sed 's/.*server_name//' | sed 's/;//' | tr ' ' '\n' | tr ',' '\n' | grep '.' | grep -v '_' | grep -v example | grep -v localhost | sort -u || echo NO_NGINX
 else
   echo NO_NGINX
 fi
 echo ===SYSTEMD===
-systemctl list-units --type=service --state=running --no-pager --no-legend 2>/dev/null | grep -vE '(ssh|cron|systemd|dbus|getty|ufw|snap|polkit|rsyslog|multipathd|networkd|resolved|timesyncd|unattended|docker|containerd|fstrim|logind|user@|accounts-daemon|irqbalance|ModemManager|thermald|udisks2|packagekit|power-profiles|switcheroo|wpa_supplicant|avahi|cups|bolt|colord|kerneloops|low-memory|atd|blk-availability|finalrd|setvtrgb|console-setup|keyboard-setup|kmod-static-nodes|lvm2-monitor|open-vm-tools|plymouth|qemu-guest-agent)' | awk '{print \$1}' | sed 's/\.service//' | head -20 || echo NO_SYSTEMD
+systemctl list-units --type=service --state=running --no-pager --no-legend 2>/dev/null | grep -vE '(ssh|cron|systemd|dbus|getty|ufw|snap|polkit|rsyslog|multipathd|networkd|resolved|timesyncd|unattended|docker|containerd|fstrim|logind|user@|accounts-daemon|irqbalance|ModemManager|thermald|udisks2|packagekit|power-profiles|switcheroo|wpa_supplicant|avahi|cups|bolt|colord|kerneloops|low-memory|atd|blk-availability|finalrd|setvtrgb|console-setup|keyboard-setup|kmod-static-nodes|lvm2-monitor|open-vm-tools|plymouth|qemu-guest-agent)' | awk '{print $1}' | sed 's/.service//' | head -20 || echo NO_SYSTEMD
 echo ===END===
 `);
 
@@ -1427,7 +1430,7 @@ echo ===END===
             activo: proc.pm2_env?.status === 'online',
           });
         }
-      } catch (e) { /* ignore parse errors */ }
+      } catch { /* ignore parse errors */ }
     }
 
     // Parse Caddy sites
@@ -1910,108 +1913,6 @@ ipcMain.handle('ag:rag-save-ki', async (_e, payload) => {
 
 // ════════════ AGENT TOOLS — funciones de sistema que el agente puede invocar ════════════
 
-async function toolDetectEditors() {
-  try {
-    const { stdout } = await execAsync('ps aux | grep -iE "(Cursor|Windsurf|Code Helper|Code\\\\.app|claude|aider)" | grep -v grep || true', { timeout: 5000 });
-    const editors = [];
-    const lines = stdout.split('\n').filter(l => l.trim());
-    const seen = new Set();
-    for (const line of lines) {
-      let name = null;
-      if (line.toLowerCase().includes('cursor') && !line.includes('grep')) name = 'Cursor';
-      else if (line.toLowerCase().includes('windsurf')) name = 'Windsurf';
-      else if ((line.includes('/Code ') || line.includes('Code.app') || line.includes('code-helper')) && !line.includes('grep')) name = 'VS Code';
-      else if (line.toLowerCase().includes('claude') && !line.includes('grep')) name = 'Claude Code (Terminal)';
-      else if (line.toLowerCase().includes('aider') && !line.includes('grep')) name = 'Aider (Terminal)';
-      if (name && !seen.has(name)) { seen.add(name); editors.push(name); }
-    }
-    return { ok: true, editores: editors.length > 0 ? editors : ['Ningún editor detectado actualmente'] };
-  } catch (e) {
-    return { ok: false, editores: [], error: e.message };
-  }
-}
-
-async function toolGetOrphanSessions(limit = 5) {
-  // Sessions that exist in brain/ but have NO corresponding KI
-  const kiIds = new Set(
-    fs.existsSync(AG_KNOWLEDGE) ? fs.readdirSync(AG_KNOWLEDGE).filter(f => !f.startsWith('.')) : []
-  );
-  // session-<first12chars> is the KI naming convention
-  const orphans = [];
-  try {
-    const brainDirs = fs.readdirSync(AG_BRAIN, { withFileTypes: true });
-    for (const dir of brainDirs) {
-      if (!dir.isDirectory() || dir.name.startsWith('.') || dir.name === 'tempmediaStorage') continue;
-      const kiId = `session-${dir.name.substring(0, 12)}`;
-      if (!kiIds.has(kiId)) {
-        const sessionPath = path.join(AG_BRAIN, dir.name);
-        const hasWalkthrough = fs.existsSync(path.join(sessionPath, 'walkthrough.md'));
-        const hasPlan = fs.existsSync(path.join(sessionPath, 'implementation_plan.md'));
-        if (hasWalkthrough || hasPlan) {
-          const title = extractSessionTitle(sessionPath, dir.name);
-          orphans.push({ id: dir.name, title, hasWalkthrough, hasPlan });
-        }
-      }
-    }
-  } catch (e) { /* ignore */ }
-  return orphans.slice(0, limit);
-}
-
-async function toolAutoCapture(sessionId) {
-  // Reuse generate-ki-from-session logic inline
-  const sessionPath = path.join(AG_BRAIN, sessionId);
-  if (!fs.existsSync(sessionPath)) return { ok: false, msg: 'Sesión no encontrada' };
-
-  const parts = [];
-  let title = sessionId.substring(0, 12);
-
-  const walkthrough = safeReadText(path.join(sessionPath, 'walkthrough.md'));
-  if (walkthrough) {
-    parts.push('## Walkthrough\n' + walkthrough);
-    const fl = walkthrough.split('\n').find(l => l.startsWith('#'));
-    if (fl) title = fl.replace(/^#+\s*/, '').substring(0, 60);
-  }
-  const plan = safeReadText(path.join(sessionPath, 'implementation_plan.md'));
-  if (plan) {
-    parts.push('## Plan\n' + plan);
-    if (!walkthrough) {
-      const fl = plan.split('\n').find(l => l.startsWith('#'));
-      if (fl) title = fl.replace(/^#+\s*/, '').substring(0, 60);
-    }
-  }
-  const task = safeReadText(path.join(sessionPath, 'task.md'));
-  if (task) parts.push('## Tasks\n' + task);
-
-  if (parts.length === 0) return { ok: false, msg: 'Sin contenido útil' };
-
-  const rawContent = parts.join('\n\n---\n\n');
-  const kiTitle = `Sesión: ${title}`;
-  let kiContent = rawContent;
-  let kiResumen = `Captura automática del agente. Sesión: ${title}`;
-
-  try {
-    const match = rawContent.match(/\{[\s\S]*?\}/);
-    if (match) {
-      const p = JSON.parse(match[0]);
-      if (p.resumen) kiResumen = p.resumen.substring(0, 200);
-      if (p.cuerpo) kiContent = `# ${kiTitle}\n\n> ${kiResumen}\n\n${p.cuerpo}`;
-    }
-  } catch (e) { /* fallback to raw */ }
-
-  const id = `session-${sessionId.substring(0, 12)}`;
-  const kiDir = path.join(AG_KNOWLEDGE, id);
-  const artDir = path.join(kiDir, 'artifacts');
-  fs.mkdirSync(kiDir, { recursive: true });
-  fs.mkdirSync(artDir, { recursive: true });
-  fs.writeFileSync(path.join(kiDir, 'metadata.json'), JSON.stringify({
-    title: kiTitle, summary: kiResumen,
-    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    references: [`session:${sessionId}`],
-  }, null, 2));
-  fs.writeFileSync(path.join(artDir, 'session-knowledge.md'), kiContent);
-  return { ok: true, id, title: kiTitle };
-}
-
 async function toolScanGitRadars(log) {
   const projects = readProjects();
   const capturados = [];
@@ -2073,7 +1974,9 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      // sandbox activado el 22-nov-2026: el preload solo usa contextBridge, ipcRenderer y webUtils,
+      // que existen en preloads con sandbox. Lo comprueba scripts/smoke-preload-sandbox.cjs.
+      sandbox: true,
       preload: preloadPath,
     },
   });
@@ -2230,7 +2133,7 @@ function autoSyncKnowledge() {
             console.log(`[AutoSync] Keeping manually curated metadata for ${folder}`);
             return;
           }
-        } catch {}
+        } catch { /* sin efecto */ }
       }
 
       fs.writeFileSync(metaPath, JSON.stringify({
@@ -2627,13 +2530,13 @@ ipcMain.handle('ag:get-zombie-processes', async () => {
       try {
         const { stdout: pInfo } = await execAsync(`ps -p ${ppid} -o comm=`, { timeout: 2000 });
         parentName = pInfo.trim();
-      } catch(e) {}
+      } catch { /* sin efecto */ }
 
       zombies.push({ pid, ppid, stat, comm, parentName });
     }
 
     return { ok: true, zombies };
-  } catch (e) {
+  } catch {
     return { ok: true, zombies: [] };
   }
 });
@@ -2661,7 +2564,7 @@ ipcMain.handle('ag:list-extensions', async () => {
         const isEssential = ESSENTIAL_EXTENSIONS.some(e => id.startsWith(e)) || id.includes('theme') || id.includes('material');
         let size = 0;
         if (ext.location?.path) {
-          try { size = getDirectorySize(ext.location.path); } catch {}
+          try { size = getDirectorySize(ext.location.path); } catch { /* sin efecto */ }
         }
         extensions.push({
           id,
@@ -2768,33 +2671,56 @@ try {
     const data = JSON.parse(fs.readFileSync(KI_DAEMON_CONFIG, 'utf-8'));
     if (typeof data.autoMode === 'boolean') isKiAutoMode = data.autoMode;
   }
-} catch (err) {}
+} catch { /* sin efecto */ }
 
 let kiDaemonInterval = null;
+let kiDaemonFailCount = 0;
+let kiDaemonRunning = false;
+
+function scheduleKiDaemon() {
+  // Backoff exponencial: 5m base, x2 por fallo consecutivo, max 2h
+  const backoffMin = Math.min(5 * Math.pow(2, kiDaemonFailCount), 120);
+  if (kiDaemonInterval) clearTimeout(kiDaemonInterval); // nunca 2 cadenas vivas
+  kiDaemonInterval = setTimeout(runKiDaemon, backoffMin * 60 * 1000);
+}
 
 function runKiDaemon() {
-  if (!isKiAutoMode) return;
+  if (!isKiAutoMode) { scheduleKiDaemon(); return; }
+  if (kiDaemonRunning) { scheduleKiDaemon(); return; } // no solapar runs
   try {
     const scriptPath = path.join(__dirname, 'scripts', 'ki-daemon.mjs');
-    exec(`node "${scriptPath}"`, (error, stdout, stderr) => {
+    if (!fs.existsSync(scriptPath)) {
+      // No spamear el log: 1 línea por cambio de estado
+      if (kiDaemonFailCount === 0) debugLog('[KI Daemon] script no encontrado (empaquetado sin scripts/), backoff 2h');
+      kiDaemonFailCount = Math.max(kiDaemonFailCount, 24); // cap backoff a 2h
+      scheduleKiDaemon();
+      return;
+    }
+    kiDaemonRunning = true;
+    exec(`node "${scriptPath}"`, { timeout: 4 * 60 * 1000 }, (error, stdout) => {
+      kiDaemonRunning = false;
       if (error) {
-         debugLog(`[KI Daemon] Error: ${error.message}`);
-         return;
+        kiDaemonFailCount++;
+        debugLog(`[KI Daemon] Error (fallo #${kiDaemonFailCount}): ${String(error.message).slice(0, 200)}`);
+      } else {
+        if (kiDaemonFailCount > 0) debugLog(`[KI Daemon] recuperado tras ${kiDaemonFailCount} fallos`);
+        kiDaemonFailCount = 0;
+        if (stdout && stdout.trim().length > 0) {
+          debugLog(`[KI Daemon] ${stdout.trim()}`);
+        }
       }
-      if (stdout && stdout.trim().length > 0) {
-         debugLog(`[KI Daemon] ${stdout.trim()}`);
-      }
+      scheduleKiDaemon();
     });
   } catch (err) {
+    kiDaemonRunning = false;
+    kiDaemonFailCount++;
     debugLog(`[KI Daemon] Spawn exception: ${err.message}`);
+    scheduleKiDaemon();
   }
 }
 
-// Check every 5 minutes (300,000 ms)
-kiDaemonInterval = setInterval(runKiDaemon, 5 * 60 * 1000);
-
-// Also run once 15 seconds after app startup if enabled
-setTimeout(runKiDaemon, 15000);
+// Primer run 15s tras arranque; los siguientes vía backoff
+kiDaemonInterval = setTimeout(runKiDaemon, 15000);
 
 ipcMain.handle('ag:get-ki-auto-mode', () => {
   return isKiAutoMode;
