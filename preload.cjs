@@ -28,8 +28,6 @@ contextBridge.exposeInMainWorld('antigravity', {
   deleteKI: (kiId) => ipcRenderer.invoke('ag:delete-ki', kiId),
 
   // ═══════════ MODO AUTO-KI ═══════════
-  getKiAutoMode: () => ipcRenderer.invoke('ag:get-ki-auto-mode'),
-  setKiAutoMode: (auto) => ipcRenderer.invoke('ag:set-ki-auto-mode', auto),
 
   // ═══════════ SERVIDORES ═══════════
   getServers: () => ipcRenderer.invoke('ag:get-servers'),

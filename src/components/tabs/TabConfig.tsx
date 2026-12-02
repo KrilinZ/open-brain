@@ -278,7 +278,7 @@ export function TabConfig({ ctx }: any) {
       <Section icon={Sparkles} title="Búsqueda semántica (local)">
         {idx && !idx.embedderAvailable && (
           <div className="text-[10px] text-amber-400 mb-3 leading-relaxed">
-            Motor de embeddings no instalado. Ejecuta <code className="text-pink-300">npm i @xenova/transformers</code> y reinicia la app para activar la búsqueda por significado.
+            Motor de embeddings no instalado. Ejecuta <code className="text-pink-300">npm i @huggingface/transformers</code> y reinicia la app para activar la búsqueda por significado.
           </div>
         )}
         <div className="flex items-center justify-between gap-3">

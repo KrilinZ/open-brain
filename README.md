@@ -89,7 +89,7 @@ flowchart LR
 ```
 
 - **Híbrido**: combina coincidencia léxica (con plegado de acentos, para que *"auditoria"* encuentre *"Auditoría"*) y **similitud semántica** (encuentra *"proteger el servidor"* aunque el KI diga *"hardening"*).
-- **Embeddings 100% locales** con `@xenova/transformers` (WASM, modelo multilingüe) — sin módulos nativos, sin `sqlite-vec`: un simple índice JSON + cosine, instantáneo a esta escala.
+- **Embeddings 100% locales** con `@huggingface/transformers` (WASM, modelo multilingüe) — sin módulos nativos, sin `sqlite-vec`: un simple índice JSON + cosine, instantáneo a esta escala.
 - **Citas verificadas**: solo se aceptan `[[id]]` que correspondan a KIs realmente enviados al modelo.
 
 ## 🛡️ Privacidad y seguridad
@@ -132,7 +132,7 @@ npm run build     # tsc -b (typecheck) + vite
 **Decisiones de arquitectura (con su porqué):**
 
 - **Retrieval híbrido BM25 + vectorial + RRF**, no solo-vectorial: el léxico gana en nombres propios, siglas, códigos y jerga exacta.
-- **Embeddings 100 % locales** (`@xenova/transformers`, WASM): sin claves, los datos no salen de la máquina, y **degrada con elegancia a léxico** si el embebedor falta.
+- **Embeddings 100 % locales** (`@huggingface/transformers`, WASM): sin claves, los datos no salen de la máquina, y **degrada con elegancia a léxico** si el embebedor falta.
 - **Cero dependencias nativas**: rompen la notarización del `.dmg` de macOS — por eso se descartó cuantizar con módulos nativos hasta ~100× de crecimiento (punto de equilibrio medido, no supuesto).
 - **Vectores Float32/base64 unitarios**: el coseno se reduce a producto escalar; el índice pasó de 27 MB a ~17 MB con más chunks.
 
@@ -197,7 +197,7 @@ npm run verify:clean      # Comprueba que ningún dato sensible se colaría en e
 
 ## 🧰 Stack
 
-**Electron 41** · **React 19** · **Vite** · **TailwindCSS** · **framer-motion** · **OpenRouter** (LLM) · **@xenova/transformers** (embeddings locales, WASM) · **Readability + Turndown + pdf-parse + mammoth** (ingesta) · **MCP** (JSON-RPC).
+**Electron 41** · **React 19** · **Vite** · **TailwindCSS** · **framer-motion** · **OpenRouter** (LLM) · **@huggingface/transformers** (embeddings locales, WASM) · **Readability + Turndown + pdf-parse + mammoth** (ingesta) · **MCP** (JSON-RPC).
 
 ## 🗺️ Estado
 

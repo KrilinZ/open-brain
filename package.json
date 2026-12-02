@@ -15,6 +15,8 @@
     "hub-index-lint": "node scripts/hub-index-lint.mjs",
     "hub-index-gen": "node scripts/hub-index-gen.mjs",
     "norma:adherencia": "node scripts/brain-adherencia.mjs",
+    "norma:doctor": "node scripts/norma/doctor.mjs",
+    "motor:instalar": "node scripts/motor-instalar.mjs",
     "eval:rag": "node scripts/rag-eval.mjs",
     "brain:salud": "node scripts/brain-salud.mjs",
     "brain": "node scripts/brain-cli.mjs",
@@ -32,7 +34,8 @@
     "ki:mcp": "node scripts/mcp-ki-server.mjs",
     "ki:reconcile": "node scripts/ki-reconcile.mjs --dry-run",
     "ki:reconcile:apply": "node scripts/ki-reconcile.mjs --apply",
-    "smoke:sandbox": "electron scripts/smoke-preload-sandbox.cjs"
+    "smoke:sandbox": "electron scripts/smoke-preload-sandbox.cjs",
+    "smoke:secure-store": "electron scripts/smoke-secure-store.cjs"
   },
   "build": {
     "appId": "com.openbrain.app",
@@ -58,7 +61,9 @@
       "!**/*.pem"
     ],
     "asarUnpack": [
-      "node_modules/@xenova/**",
+      "node_modules/@huggingface/**",
+      "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-common/**",
       "node_modules/onnxruntime-web/**",
       "node_modules/sharp/**"
     ],
@@ -93,6 +98,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.82.0",
+    "@huggingface/transformers": "^4.3.2",
     "@mozilla/readability": "^0.6.0",
     "@radix-ui/react-progress": "^1.1.8",
     "@radix-ui/react-scroll-area": "^1.2.10",
@@ -100,7 +106,6 @@
     "@radix-ui/react-separator": "^1.1.8",
     "@radix-ui/react-slot": "^1.2.4",
     "@radix-ui/react-tabs": "^1.1.13",
-    "@xenova/transformers": "^2.17.2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.38.0",
@@ -123,8 +128,8 @@
     "@vitejs/plugin-react": "^6.0.1",
     "concurrently": "^9.2.1",
     "cross-env": "^10.1.0",
-    "electron": "^41.1.0",
-    "electron-builder": "^26.8.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",

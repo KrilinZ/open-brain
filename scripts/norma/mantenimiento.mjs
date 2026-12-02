@@ -2,6 +2,7 @@
 /**
  * mantenimiento.mjs — lo que el Brain hace solo, sin que nadie se acuerde:
  *   cada día  → rehace el bloque automático de los índices de hub (scripts/hub-index-gen.mjs)
+ *               y comprueba que la norma sigue puesta y obligando (scripts/norma/doctor.mjs)
  *   cada 7 d  → informe de salud (scripts/brain-salud.mjs) en la ficha simon-brain-salud
  * Lo lanza, como proceso aparte, el hook de inicio de sesión cuando hace más de 20 h de la última
  * vez: así no hace falta ningún servicio del sistema y solo corre los días que se trabaja.
@@ -40,6 +41,12 @@ export async function mantener({ forzar = false, ahora = Date.now() } = {}) {
     hecho.indices = `índices: ${JSON.stringify(res)}`;
     m.ultimoDiario = new Date(ahora).toISOString();
   } catch (e) { hecho.indices = `índices: ERROR ${e.message}`; }
+  try {
+    const doctor = await import(new URL('./doctor.mjs', import.meta.url));
+    const r = doctor.revisar({ ahora: new Date(ahora) });
+    doctor.guardar(r);
+    hecho.doctor = r.ok ? 'norma: en orden' : `norma: ${r.fallos.length} FALLO(S) — ${r.fallos.join(' | ')}`;
+  } catch (e) { hecho.doctor = `norma: ERROR ${e.message}`; }
   if (forzar || ahora - (Date.parse(m.ultimaSalud || '') || 0) > 7 * DIA) {
     try {
       const salud = await import(new URL('../brain-salud.mjs', import.meta.url));

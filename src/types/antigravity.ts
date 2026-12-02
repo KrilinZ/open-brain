@@ -148,8 +148,6 @@ export interface AntigravityAPI {
   openConversation: (sessionId: string) => Promise<ResultadoApertura>;
   createKI: (data: { titulo: string; resumen: string; contenido: string }) => Promise<ResultadoApertura>;
   deleteKI: (kiId: string) => Promise<ResultadoApertura>;
-  getKiAutoMode: () => Promise<boolean>;
-  setKiAutoMode: (auto: boolean) => Promise<boolean>;
   getServers: () => Promise<ServerConfig[]>;
   saveServer: (server: ServerConfig) => Promise<{ exito: boolean; mensaje: string }>;
   deleteServer: (serverId: string) => Promise<{ exito: boolean; mensaje: string }>;
