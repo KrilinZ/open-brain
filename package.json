@@ -16,6 +16,7 @@
     "hub-index-gen": "node scripts/hub-index-gen.mjs",
     "norma:adherencia": "node scripts/brain-adherencia.mjs",
     "norma:doctor": "node scripts/norma/doctor.mjs",
+    "motor:instalar": "node scripts/motor-instalar.mjs",
     "eval:rag": "node scripts/rag-eval.mjs",
     "brain:salud": "node scripts/brain-salud.mjs",
     "brain": "node scripts/brain-cli.mjs",

@@ -70,3 +70,19 @@ touch ~/.openbrain/norma/sonda/ACTIVA      # vuelca el último payload real de c
 Como la norma falla en abierto, un hook roto o borrado de `settings.json` la apagaría sin ruido.
 Por eso el mantenimiento diario ejecuta el doctor, deja el resultado en
 `~/.openbrain/norma/doctor.json` y, si hay fallos, el hook de inicio los enseña al abrir sesión.
+
+
+## Dónde corre: el motor instalado
+
+Los hooks, el servidor MCP y el daemon de búsqueda NO se ejecutan desde el repo, sino desde una
+copia instalada en el disco interno, `~/.openbrain/motor` (`lib/`, `scripts/` y dependencias). El
+repo vive desde el 2-dic-2026 en un disco externo USB: si el Brain dependiera de él, desenchufarlo
+apagaría la norma y dejaría a Claude sin Brain. Además, lo que se edita no es lo que está en marcha.
+
+```bash
+npm run motor:instalar                 # tras cambiar algo del motor: copia y relanza el daemon
+npm run motor:instalar -- --enlazar    # además apunta hooks y MCP de Claude a la copia (una vez)
+```
+
+El doctor avisa si los hooks corren desde un disco externo o si la copia instalada va por detrás
+del repo (`~/.openbrain/motor/motor.json` guarda el commit instalado).

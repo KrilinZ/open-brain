@@ -53,6 +53,26 @@ export function revisarMcp(json, donde) {
   return script && !fs.existsSync(script) ? [`el servidor MCP del Brain de ${donde} apunta a un script que no existe: ${script}`] : [];
 }
 
+/**
+ * El motor (hooks, MCP, daemon) debe correr desde el disco interno, no desde la copia de trabajo
+ * del repo: esa vive en un disco externo que puede no estar. Y la copia instalada debe estar al día.
+ */
+export function revisarMotor(settings, { leer = leerJson, existe = fs.existsSync } = {}) {
+  const avisos = [];
+  const ordenes = Object.values(settings?.hooks || {}).flat().flatMap((e) => (Array.isArray(e?.hooks) ? e.hooks.map((h) => String(h?.command || '')) : []));
+  const ruta = ordenes.map((o) => /["']([^"']*)\/scripts\/norma\/hook\.mjs["']/.exec(o)?.[1]).find(Boolean);
+  if (!ruta) return avisos;
+  if (ruta.startsWith('/Volumes/')) avisos.push(`los hooks se ejecutan desde un disco externo (${ruta}): si no está montado, la norma se apaga. Instala el motor: npm run motor:instalar -- --enlazar`);
+  const sello = leer(path.join(ruta, 'motor.json'));
+  if (!sello) return avisos; // se ejecuta desde un repo, no desde una copia instalada
+  if (sello.origen && existe(path.join(sello.origen, '.git'))) {
+    const r = spawnSync('git', ['-C', sello.origen, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', timeout: 5000 });
+    const actual = r.status === 0 ? r.stdout.trim() : '';
+    if (actual && sello.commit && actual !== sello.commit) avisos.push(`el motor instalado es del commit ${sello.commit} y el repo va por ${actual}: ejecuta npm run motor:instalar en ${sello.origen}`);
+  }
+  return avisos;
+}
+
 /** Prueba real de los candados con una sesión de mentira y el estado en una carpeta aparte. */
 export function probarCandados() {
   const fallos = [];
@@ -103,6 +123,8 @@ export function revisar({ home = os.homedir(), ahora = new Date(), env = process
   fallos.push(...revisarMcp(leerJson(path.join(home, '.claude.json')), 'Claude Code (~/.claude.json)'));
   const escritorio = leerJson(path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json'));
   if (escritorio) avisos.push(...revisarMcp(escritorio, 'Claude Desktop'));
+
+  avisos.push(...revisarMotor(settings));
 
   const almacen = env.OPENBRAIN_KI_DIR || path.join(home, '.openbrain', 'knowledge');
   if (!fs.existsSync(almacen)) fallos.push(`no existe el almacén del Brain: ${almacen}`);
